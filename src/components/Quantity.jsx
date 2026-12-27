@@ -1,4 +1,4 @@
-import { MAX } from '../bag.jsx'
+import { MAX } from '../shop.js'
 
 export default function Quantity({ value, onChange, name, min = 1 }) {
   return (

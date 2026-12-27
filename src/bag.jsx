@@ -1,8 +1,7 @@
 import { createContext, useContext, useEffect, useState } from 'react'
-import { findProduct } from './shop.js'
+import { findProduct, MAX } from './shop.js'
 
 const KEY = 'cosmicz-bag'
-export const MAX = 20
 const BagContext = createContext(null)
 
 // Saved data can be missing, damaged, or refer to products no longer sold.
@@ -38,6 +37,7 @@ export function BagProvider({ children }) {
     total: lines.reduce((sum, l) => sum + l.quantity * l.product.price, 0),
     add: (id, quantity = 1) => setQuantity(id, (n) => n + quantity),
     setQuantity,
+    clear: () => setItems({}),
   }
   return <BagContext value={value}>{children}</BagContext>
 }

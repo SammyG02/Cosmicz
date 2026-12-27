@@ -48,7 +48,7 @@ export default function App() {
       </main>
       <footer className="footer">
         <span>© {new Date().getFullYear()} {shop.name}</span>
-        <span>Demo shop. Products, photos and prices are samples.</span>
+        <span>Products, photos and prices are samples.</span>
       </footer>
     </>
   )

@@ -75,6 +75,17 @@ input, select, textarea { width: 100%; min-height: 48px; padding: 10px 12px; bor
 form { display: grid; gap: 20px; }
 label { display: grid; gap: 6px; font-weight: 500; }
 label input, label textarea { font-weight: 400; }
+fieldset { margin: 0; padding: 0; border: 0; }
+legend { padding: 0; margin-bottom: 8px; font-weight: 500; }
+.option { display: flex; align-items: center; gap: 12px; min-height: 56px; padding: 0 16px; border: 1px solid var(--line); cursor: pointer; }
+.option + .option { margin-top: -1px; }
+.option input { width: 18px; min-height: 18px; height: 18px; margin: 0; accent-color: var(--ink); }
+.option span:last-child:not(:nth-child(2)) { margin-left: auto; font-weight: 400; font-size: 14px; }
+.option:has(:checked) { border-color: var(--ink); position: relative; }
+.option:has(:disabled) { color: var(--muted); cursor: default; background: #fafaf9; }
+.error { color: #a3201a; }
+.button:disabled { background: #62625f; cursor: default; }
+.website { position: absolute; left: -9999px; }
 .empty { display: grid; justify-items: start; align-content: center; gap: 24px; min-height: 50svh; }
 .section.empty > h1 { margin: 0; }
 
