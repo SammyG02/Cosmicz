@@ -3,9 +3,9 @@ import { Link, useNavigate } from 'react-router'
 import { useBag } from '../bag.jsx'
 import OrderLines from '../components/OrderLines.jsx'
 import Title from '../components/Title.jsx'
-import { findOrder, newReference, rememberOrder, setUnanswered, unanswered } from '../orders.js'
+import { findOrder, newReference, rememberOrder, saveDetails, savedDetails, setUnanswered, unanswered } from '../orders.js'
 import { useProducts } from '../products.jsx'
-import { ethiopianPhone, money, payments } from '../shop.js'
+import { ethiopianPhone, money, payments, shop } from '../shop.js'
 
 const problems = {
   sold_out: 'Your order was not placed, because something in your bag just sold out. Check your bag and try again.',
@@ -16,6 +16,9 @@ const problems = {
   'not-configured': 'We can’t take orders right now, so your order was not placed.',
 }
 
+const active = payments.filter((p) => p.active)
+const later = payments.filter((p) => !p.active).map((p) => p.name)
+
 export default function Checkout() {
   const { lines: all, total: subtotal, clear } = useBag()
   const { delivery: options, settings, reload } = useProducts()
@@ -23,6 +26,7 @@ export default function Checkout() {
   const lines = all.filter((l) => l.quantity > 0)
   const [sending, setSending] = useState(false)
   const [error, setError] = useState('')
+  const [saved] = useState(savedDetails)
   const [chosen, setChosen] = useState('')
   const delivery = options.find((d) => d.id === chosen) ?? (options.length === 1 ? options[0] : null)
   const total = subtotal + (delivery?.fee ?? 0)
@@ -89,7 +93,7 @@ export default function Checkout() {
     if (sending) return
     const form = event.currentTarget
     const fields = Object.fromEntries(new FormData(form))
-    for (const [name, label] of [['name', 'your full name'], ['city', 'your city'], ['address', 'your area and nearest landmark']]) {
+    for (const [name, label] of [['name', 'your name'], ['address', `where you are in ${shop.city}`]]) {
       if (!fields[name].trim()) {
         setError(`Enter ${label}.`)
         form.elements[name].focus()
@@ -98,7 +102,7 @@ export default function Checkout() {
     }
     const phone = ethiopianPhone(fields.phone)
     if (!phone) {
-      setError('Enter an Ethiopian mobile number, such as 0911 234 567.')
+      setError('Check your phone number. It should look like 0911 234 567.')
       form.elements.phone.focus()
       return
     }
@@ -118,7 +122,10 @@ export default function Checkout() {
         body: JSON.stringify({ ...fields, phone, reference: number, total, delivery: delivery?.id ?? '', items }),
       })
       const result = await response.json().catch(() => null)
-      if (response.ok && result?.reference === number) return finish(number, phone)
+      if (response.ok && result?.reference === number) {
+        saveDetails(fields.remember ? { name: fields.name.trim(), phone: fields.phone.trim(), address: fields.address.trim() } : null)
+        return finish(number, phone)
+      }
       if (problems[result?.error]) {
         // A clear answer: this try was not saved.
         setUnanswered(null)
@@ -142,11 +149,9 @@ export default function Checkout() {
       <h1>Checkout</h1>
       <div className="split">
         <form onSubmit={submit}>
-          <label>Full name<input name="name" autoComplete="name" maxLength="80" required /></label>
-          <label>Mobile number<input name="phone" type="tel" autoComplete="tel" placeholder="0911 234 567" required /></label>
-          <label>City<input name="city" autoComplete="address-level2" maxLength="60" required /></label>
-          <label>Area and nearest landmark<textarea name="address" rows="3" maxLength="300" required /></label>
-          <label>Note (optional)<input name="note" maxLength="300" /></label>
+          <label>Your name<input name="name" autoComplete="name" defaultValue={saved?.name} maxLength="80" required /></label>
+          <label>Phone number<input name="phone" type="tel" autoComplete="tel" defaultValue={saved?.phone} placeholder="0911 234 567" required /></label>
+          <label>Where in {shop.city}?<textarea name="address" rows="2" autoComplete="street-address" defaultValue={saved?.address} placeholder="Your area and a place nearby" maxLength="300" required /></label>
           <input className="website" name="website" tabIndex={-1} autoComplete="off" aria-hidden="true" />
           {options.length > 0 && (
             <fieldset>
@@ -159,18 +164,17 @@ export default function Checkout() {
               ))}
             </fieldset>
           )}
-          <fieldset>
-            <legend>Payment</legend>
-            {payments.map((p) => (
-              <label className="option" key={p.id}>
-                <input type="radio" name="payment" value={p.id} disabled={!p.active} defaultChecked={p.active} required />
-                <span>{p.name}</span>
-                {!p.active && <span>Coming soon</span>}
-              </label>
-            ))}
-          </fieldset>
+          {active.length > 1 ? (
+            <fieldset>
+              <legend>Payment</legend>
+              {active.map((p, i) => (
+                <label className="option" key={p.id}><input type="radio" name="payment" value={p.id} defaultChecked={i === 0} required /><span>{p.name}</span></label>
+              ))}
+            </fieldset>
+          ) : <input type="hidden" name="payment" value={active[0].id} />}
+          <label className="check"><input type="checkbox" name="remember" defaultChecked={Boolean(saved)} />Remember me on this phone or computer</label>
           <p role="alert" className="error">{error}</p>
-          <button className="button" type="submit" disabled={sending}>{sending ? 'Sending order' : options.length && !delivery ? 'Place order' : `Place order, ${money(total)}`}</button>
+          <button className="button" type="submit" disabled={sending}>{sending ? 'Sending order' : options.length && !delivery ? 'Order now' : `Order now, ${money(total)}`}</button>
           {settings.privacy && <p className="muted">We use your details to deliver your order. <Link className="text-link" to="/privacy">Privacy</Link></p>}
         </form>
         <aside className="summary">
@@ -178,6 +182,7 @@ export default function Checkout() {
           {options.length > 0 && !delivery
             ? <OrderLines items={lines.map(asItem)} delivery={{ name: 'choose an option', fee: null }} total={subtotal} />
             : <OrderLines items={lines.map(asItem)} delivery={delivery} total={total} />}
+          <p className="muted">Pay in cash when it arrives. {later.length > 0 && `Coming soon: ${later.join(', ')}.`}</p>
           <Link className="text-link" to="/bag">Change bag</Link>
         </aside>
       </div>

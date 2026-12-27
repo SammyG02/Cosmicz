@@ -1,5 +1,5 @@
 import { createHmac } from 'node:crypto'
-import { ethiopianPhone, MAX, money, payments, REFERENCE } from '../src/shop.js'
+import { ethiopianPhone, MAX, money, payments, REFERENCE, shop } from '../src/shop.js'
 import { database, reply } from './_server.js'
 
 const UUID = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/
@@ -18,7 +18,7 @@ export async function POST(request) {
 
   const name = clean(order.name, 80)
   const phone = ethiopianPhone(order.phone)
-  const city = clean(order.city, 60)
+  const { city } = shop
   const address = clean(order.address, 300)
   const note = clean(order.note, 300)
   const payment = payments.find((p) => p.id === order.payment && p.active)
@@ -30,7 +30,7 @@ export async function POST(request) {
   const delivery = order.delivery ? String(order.delivery) : ''
 
   // `website` is hidden from people, so only bots fill it in.
-  if (order.website || !name || !phone || !city || !address || !payment || !goodItems || !Number.isInteger(order.total) || typeof order.reference !== 'string' || !REFERENCE.test(order.reference) || (delivery && !UUID.test(delivery))) {
+  if (order.website || !name || !phone || !address || !payment || !goodItems || !Number.isInteger(order.total) || typeof order.reference !== 'string' || !REFERENCE.test(order.reference) || (delivery && !UUID.test(delivery))) {
     return reply(400, { error: 'invalid' })
   }
 

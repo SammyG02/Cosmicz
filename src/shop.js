@@ -6,6 +6,8 @@ export const shop = {
   url: 'https://cosmicz.vercel.app',
   locale: 'en-ET',
   currency: 'ETB',
+  // The only city we deliver to.
+  city: 'Addis Ababa',
 }
 
 // Set `active: true` only once that payment method really works.

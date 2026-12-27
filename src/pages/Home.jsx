@@ -27,7 +27,7 @@ export default function Home() {
         <img src="/images/smile.webp" srcSet="/images/smile-800.webp 800w, /images/smile.webp 960w" sizes="100vw" alt="" fetchPriority="high" />
         <div>
           <h1>Everyday care,<br />kept simple</h1>
-          <p>Cosmetics and health care, delivered to you.</p>
+          <p>Cosmetics and health care, delivered in Addis Ababa.</p>
           <Link className="button" to="/shop">Shop all products</Link>
         </div>
       </section>

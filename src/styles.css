@@ -143,6 +143,13 @@ legend { padding: 0; margin-bottom: 8px; font-weight: 500; }
 
 .text { width: 100%; max-width: calc(680px + 2 * var(--gutter)); }
 .text > * + * { margin-top: 20px; }
+.outcome { display: flex; align-items: center; justify-content: space-between; gap: 20px; }
+.tick { flex: none; width: 52px; height: 52px; fill: #1f7a3f; }
+.tick path { fill: none; stroke: #fff; stroke-width: 4; stroke-linecap: round; stroke-linejoin: round; }
+.order-number { display: flex; align-items: center; justify-content: space-between; gap: 16px; padding: 12px 12px 12px 16px; border: 1px solid var(--line); }
+.order-number strong { display: block; font-size: 22px; letter-spacing: 0.02em; user-select: all; }
+.order-number button { flex: none; min-width: 120px; min-height: 44px; border: 1px solid #8b8b88; background: #fff; font-weight: 500; }
+.order-number button:hover { border-color: var(--ink); }
 .facts div { padding: 14px 0; border-top: 1px solid var(--line); }
 .facts dt { color: var(--muted); }
 .facts dd { margin: 0; overflow-wrap: anywhere; }

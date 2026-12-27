@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
 import { Link, useLocation, useParams } from 'react-router'
+import OrderNumber from '../components/OrderNumber.jsx'
 import OrderLines from '../components/OrderLines.jsx'
 import Title from '../components/Title.jsx'
 import { findOrder, lastOrder } from '../orders.js'
@@ -41,7 +42,7 @@ export default function Track() {
     const { reference, phone } = Object.fromEntries(new FormData(event.currentTarget))
     const number = reference.trim().toUpperCase()
     if (!REFERENCE.test(number)) return setError('An order number looks like CZ-ABC234.')
-    if (!ethiopianPhone(phone)) return setError('Enter an Ethiopian mobile number, such as 0911 234 567.')
+    if (!ethiopianPhone(phone)) return setError('Check your phone number. It should look like 0911 234 567.')
     setBusy(true)
     setError('')
     try {
@@ -58,8 +59,12 @@ export default function Track() {
     return (
       <section className="section text">
         <Title hidden>{placed ? 'Order received' : 'Your order'}</Title>
-        <h1 role="status">{placed ? 'Thank you, we have your order' : `Order ${order.reference}`}</h1>
-        {placed && <p>Your order number is <strong>{fromAddress}</strong>. Keep it to check your order later. We will call {state.phone} to confirm it.</p>}
+        <div className="outcome">
+          <h1 role="status">{placed ? 'Your order is placed' : 'Your order'}</h1>
+          {placed && <svg className="tick" viewBox="0 0 48 48" aria-hidden="true"><circle cx="24" cy="24" r="24" /><path d="M14 25l7 7 13-15" /></svg>}
+        </div>
+        {placed && <p>Thank you. We will call {state.phone} to confirm it.</p>}
+        <OrderNumber>{placed ? fromAddress : order.reference}</OrderNumber>
         {order && (
           <>
             {!placed && <p className="muted">Ordered {date.format(new Date(order.created_at))}</p>}
@@ -81,7 +86,7 @@ export default function Track() {
       <h1>Track an order</h1>
       <form onSubmit={submit}>
         <label>Order number<input name="reference" defaultValue={fromAddress} placeholder="CZ-ABC234" autoCapitalize="characters" autoComplete="off" maxLength="12" required /></label>
-        <label>Mobile number you ordered with<input name="phone" type="tel" autoComplete="tel" defaultValue={knownPhone} placeholder="0911 234 567" required /></label>
+        <label>Phone number you ordered with<input name="phone" type="tel" autoComplete="tel" defaultValue={knownPhone} placeholder="0911 234 567" required /></label>
         <p role="alert" className="error">{error}</p>
         <button className="button" type="submit" disabled={busy}>{busy ? 'Looking' : 'Find order'}</button>
       </form>

@@ -20,6 +20,18 @@ export const rememberOrder = (reference, phone) => write('cosmicz-last-order', {
 export const unanswered = () => read('cosmicz-unanswered')
 export const setUnanswered = (order) => write('cosmicz-unanswered', order)
 
+// Only kept if the customer ticks the box, and only on their own device.
+const DETAILS = 'cosmicz-details'
+export function savedDetails() {
+  try { return JSON.parse(localStorage.getItem(DETAILS)) } catch { return null }
+}
+export function saveDetails(details) {
+  try {
+    if (details) localStorage.setItem(DETAILS, JSON.stringify(details))
+    else localStorage.removeItem(DETAILS)
+  } catch { /* storage is blocked */ }
+}
+
 const LETTERS = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'
 export const newReference = () =>
   'CZ-' + Array.from(crypto.getRandomValues(new Uint8Array(6)), (n) => LETTERS[n % LETTERS.length]).join('')
