@@ -7,7 +7,9 @@
     "dev": "vite",
     "build": "vite build",
     "preview": "vite preview",
-    "test": "node --test --test-force-exit tests/"
+    "test": "node --test --test-force-exit tests/",
+    "samples": "node --env-file=.env scripts/samples.js add",
+    "samples:remove": "node --env-file=.env scripts/samples.js remove"
   },
   "dependencies": {
     "@fontsource-variable/instrument-sans": "^6.0.0",

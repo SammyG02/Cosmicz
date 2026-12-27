@@ -8,6 +8,7 @@ React 19 + Vite + React Router shop for cosmetics and health care. See README.md
 - Sold in Ethiopia, in birr. Only cash on delivery is active; other payments show as coming soon.
 - Checkout may only confirm an order after `api/order.js` reports that Supabase saved it. Telegram is only an alert.
 - No made-up policies, reviews, sales figures or products. Details the owner has not filled in stay hidden.
+- The only exception is the owner's sample products (`npm run samples`, removed with `npm run samples:remove`). They must say they are samples.
 - `vercel.json` has a strict Content-Security-Policy: no inline scripts or styles, and no new outside services without updating it.
 - Commit after each important change. Pushing to `main` deploys the live site, so ask first, and run `supabase/setup.sql` before deploying if it changed.
 - Hosting: GitHub (SammyG02/Cosmicz) and Vercel.

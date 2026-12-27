@@ -15,6 +15,17 @@ npm test         # runs the real database script and server code
   is also in `index.html` and `public/robots.txt`.
 - Colours and layout are in `src/styles.css`.
 
+## Sample products
+
+```
+npm run samples          # adds sample products to the live shop
+npm run samples:remove   # removes all of them, and their photos
+```
+
+Real products are never touched: only the ones listed in `scripts/samples.js` are
+removed. Both commands use the keys in `.env`. Orders placed for samples stay in the
+order list.
+
 ## Connecting Supabase
 
 The shop cannot load products until this is done.

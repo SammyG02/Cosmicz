@@ -440,6 +440,11 @@ language sql stable set search_path = '' as $$
   ) end
 $$;
 
+-- For scripts/samples.js, which adds and removes the sample products.
+grant select, insert, delete on public.products, public.product_variants to service_role;
+grant update on public.products to service_role;
+grant select on public.categories to service_role;
+
 revoke all on function public.place_order(jsonb) from public, anon, authenticated;
 grant execute on function public.place_order(jsonb) to service_role;
 revoke all on function public.track_order(text, text) from public, anon, authenticated;
