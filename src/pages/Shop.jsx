@@ -1,7 +1,8 @@
 import { useSearchParams } from 'react-router'
 import ProductCard from '../components/ProductCard.jsx'
 import Title from '../components/Title.jsx'
-import { categories, products } from '../shop.js'
+import { useProducts } from '../products.jsx'
+import { categories } from '../shop.js'
 
 const sorts = {
   new: () => 0,
@@ -10,6 +11,7 @@ const sorts = {
 }
 
 export default function Shop() {
+  const { products } = useProducts()
   // Filters live in the address, so a filtered page can be shared.
   const [params, setParams] = useSearchParams()
   const category = categories.includes(params.get('category')) ? params.get('category') : ''
@@ -49,7 +51,7 @@ export default function Shop() {
       <p className="muted" role="status">{shown.length} {shown.length === 1 ? 'product' : 'products'}</p>
       {shown.length > 0
         ? <div className="grid">{shown.map((p) => <ProductCard key={p.id} product={p} />)}</div>
-        : <div className="empty"><p>Nothing matches that search.</p><button className="button" type="button" onClick={() => setParams({}, { replace: true })}>Show all products</button></div>}
+        : <div className="empty"><p>{products.length ? 'Nothing matches that search.' : 'New products are on their way.'}</p>{products.length > 0 && <button className="button" type="button" onClick={() => setParams({}, { replace: true })}>Show all products</button>}</div>}
     </section>
   )
 }

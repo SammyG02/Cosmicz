@@ -2,6 +2,7 @@ import { useState } from 'react'
 import { Link } from 'react-router'
 import { useBag } from '../bag.jsx'
 import Title from '../components/Title.jsx'
+import { useProducts } from '../products.jsx'
 import { ethiopianPhone, money, payments } from '../shop.js'
 
 const LETTERS = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'
@@ -9,7 +10,9 @@ const newReference = () =>
   'CZ-' + Array.from(crypto.getRandomValues(new Uint8Array(6)), (n) => LETTERS[n % LETTERS.length]).join('')
 
 export default function Checkout() {
-  const { lines, total, clear } = useBag()
+  const { lines: all, total, clear } = useBag()
+  const { reload } = useProducts()
+  const lines = all.filter((l) => l.quantity > 0)
   // Kept across retries, so the owner can spot an order that was sent twice.
   const [reference] = useState(newReference)
   const [sending, setSending] = useState(false)
@@ -27,7 +30,7 @@ export default function Checkout() {
     )
   }
   if (!lines.length) {
-    return <section className="section empty"><Title>Checkout</Title><h1>Your bag is empty</h1><Link className="button" to="/shop">Shop all products</Link></section>
+    return <section className="section empty"><Title>Checkout</Title><h1>{all.length ? 'Sold out' : 'Your bag is empty'}</h1>{error && <p role="alert">{error}</p>}<Link className="button" to="/shop">Shop all products</Link></section>
   }
 
   async function submit(event) {
@@ -46,12 +49,20 @@ export default function Checkout() {
       const response = await fetch('/api/order', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ ...fields, phone, reference, items: lines.map((l) => ({ id: l.product.id, quantity: l.quantity })) }),
+        body: JSON.stringify({ ...fields, phone, reference, total, items: lines.map((l) => ({ id: l.product.id, quantity: l.quantity })) }),
       })
       const result = await response.json().catch(() => null)
       if (response.ok && result?.reference === reference) {
-        setPlaced({ reference, phone, total })
+        setPlaced({ reference, phone, total: result.total })
         clear()
+        reload()
+      } else if (result?.error === 'sold_out' || result?.error === 'price_changed') {
+        await reload()
+        setError(result.error === 'sold_out'
+          ? 'Your order was not placed, because something in your bag just sold out. Check your bag and try again.'
+          : 'Your order was not placed, because a price has changed. Check the new total and try again.')
+      } else if (result?.error === 'reference_used') {
+        setError(`We already have order ${reference} from your first try, with a different phone number. Please don’t order again unless nobody calls you.`)
       } else if (response.status === 400) {
         setError('Your order was not placed. Please check your details and try again.')
       } else if (response.status === 502) {
