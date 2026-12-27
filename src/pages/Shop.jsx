@@ -75,6 +75,7 @@ export default function Shop() {
           <input type="number" min="0" inputMode="numeric" aria-label="Highest price in birr" placeholder="Max birr" value={params.get('max') ?? ''} onChange={(e) => set('max', e.target.value)} />
         </div>
       </div>
+      <h2 className="unseen">Products</h2>
       <p className="muted" role="status">{found.length} {found.length === 1 ? 'product' : 'products'}</p>
       {found.length > 0
         ? <div className="grid">{found.slice(0, count).map((p, i) => <ProductCard key={p.id} product={p} eager={i < 4} />)}</div>

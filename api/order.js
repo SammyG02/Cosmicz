@@ -25,12 +25,12 @@ export async function POST(request) {
   const items = Array.isArray(order.items) ? order.items : []
   const goodItems = items.length > 0 && items.length <= 200
     && new Set(items.map((i) => `${i?.id}|${i?.variant ?? ''}`)).size === items.length
-    && items.every((i) => typeof i?.id === 'string' && (!i.variant || UUID.test(i.variant)) && Number.isInteger(i.quantity) && i.quantity > 0 && i.quantity <= MAX)
+    && items.every((i) => typeof i?.id === 'string' && (!i.variant || (typeof i.variant === 'string' && UUID.test(i.variant))) && Number.isInteger(i.quantity) && i.quantity > 0 && i.quantity <= MAX)
 
   const delivery = order.delivery ? String(order.delivery) : ''
 
   // `website` is hidden from people, so only bots fill it in.
-  if (order.website || !name || !phone || !city || !address || !payment || !goodItems || !Number.isInteger(order.total) || !REFERENCE.test(order.reference) || (delivery && !UUID.test(delivery))) {
+  if (order.website || !name || !phone || !city || !address || !payment || !goodItems || !Number.isInteger(order.total) || typeof order.reference !== 'string' || !REFERENCE.test(order.reference) || (delivery && !UUID.test(delivery))) {
     return reply(400, { error: 'invalid' })
   }
 
@@ -45,7 +45,7 @@ export async function POST(request) {
     const { data, error } = await supabase.rpc('place_order', {
       p: { reference, name, phone, city, address, note, payment: payment.id, total: order.total, delivery, source: visitor(request), items: items.map(({ id, variant, quantity }) => ({ id, variant: variant || '', quantity })) },
     }).abortSignal(AbortSignal.timeout(8000))
-    if (['sold_out', 'price_changed', 'reference_used'].includes(error?.message)) return reply(409, { error: error.message })
+    if (['sold_out', 'price_changed', 'reference_used', 'order_cancelled'].includes(error?.message)) return reply(409, { error: error.message })
     if (error?.message === 'too_many') return reply(429, { error: 'too_many' })
     if (error) throw error
     saved = data
@@ -55,7 +55,10 @@ export async function POST(request) {
   }
 
   // The order is safe now. A Telegram problem must not make the customer order again.
-  if (!saved.repeat) await notify({ reference, name, phone, city, address, note, payment, ...saved })
+  if (!saved.alerted && await notify({ reference, name, phone, city, address, note, payment, ...saved })) {
+    const { error } = await supabase.rpc('order_alerted', { p_reference: reference })
+    if (error) console.error('Alert not recorded', reference, error.message)
+  }
   return reply(200, { reference, total: saved.total })
 }
 
@@ -65,10 +68,11 @@ function visitor(request) {
   return address ? createHmac('sha256', process.env.SUPABASE_SECRET_KEY).update(address).digest('hex').slice(0, 32) : ''
 }
 
+// Answers whether anybody was told.
 async function notify(order) {
   const { TELEGRAM_BOT_TOKEN: token, TELEGRAM_CHAT_ID: ids = '' } = process.env
   const chats = ids.split(',').map((id) => id.trim()).filter(Boolean)
-  if (!token || !chats.length) return
+  if (!token || !chats.length) return false
   const message = [
     `New order ${order.reference}`, '',
     ...order.items.map((i) => `${i.quantity} × ${i.name}${i.size && ` (${i.size})`}: ${money(i.price * i.quantity)}`),
@@ -78,7 +82,8 @@ async function notify(order) {
     order.name, order.phone, `${order.city}, ${order.address}`, order.note && `Note: ${order.note}`,
   ].filter((line) => line !== null).join('\n').trim()
   // Each person is sent their own copy, so one failure does not stop the others.
-  await Promise.all(chats.map((chat) => send(token, chat, message, order.reference)))
+  const sent = await Promise.all(chats.map((chat) => send(token, chat, message, order.reference)))
+  return sent.includes(true)
 }
 
 async function send(token, chat, message, reference) {
@@ -90,7 +95,9 @@ async function send(token, chat, message, reference) {
       signal: AbortSignal.timeout(5000),
     })
     if (!sent.ok) throw new Error(`Telegram answered ${sent.status}`)
+    return true
   } catch (error) {
     console.error('Telegram alert not sent', reference, error.name === 'Error' ? error.message : error.name)
+    return false
   }
 }

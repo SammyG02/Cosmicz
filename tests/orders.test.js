@@ -6,7 +6,8 @@ test('an order takes stock once, and cancelling returns it once', async () => {
   const s = await open()
   await save(s)
   assert.equal((await place(s)).total, 2000)
-  assert.equal((await place(s, { address: 'New' })).repeat, true)
+  await place(s, { address: 'New' })
+  assert.deepEqual((await s.admin('select address from orders')).map((o) => o.address), ['New'])
   assert.equal((await stock(s)).serum, 3)
   await assert.rejects(place(s, { phone: '+251700000000' }), /reference_used/)
   await assert.rejects(place(s, { items: [{ id: 'serum', quantity: 1 }], total: 1000 }), /reference_used/)
@@ -15,6 +16,7 @@ test('an order takes stock once, and cancelling returns it once', async () => {
     await status(value)
     assert.equal((await stock(s)).serum, left, value)
   }
+  await assert.rejects(place(s), /order_cancelled/)
   await s.db.exec('update products set stock = 1')
   await assert.rejects(status('new'), /not_enough_stock/)
 })
@@ -39,7 +41,8 @@ test('delivery is part of the total', async () => {
   await assert.rejects(place(s), /price_changed/)
   await assert.rejects(place(s, { delivery: id }), /price_changed/)
   assert.equal((await place(s, { delivery: id, total: 2150 })).delivery_fee, 150)
-  await s.admin('delete from delivery_options')
+  const [far] = await s.admin(`insert into delivery_options (name, fee) values ('Adama', 150) returning id`)
+  await assert.rejects(place(s, { delivery: far.id, total: 2150 }), /reference_used/)
   assert.equal((await place(s, { delivery: id, total: 2150 })).delivery_name, 'Bole')
 })
 

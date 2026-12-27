@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { Link, useNavigate, useParams } from 'react-router'
 import { photoSizes, useProducts } from '../products.jsx'
 import { unit } from '../shop.js'
@@ -46,6 +46,8 @@ function Form({ supabase, product, categories }) {
   const [options, setOptions] = useState(() => (product?.variants ?? []).map((v) => ({ key: v.id, id: v.id, name: v.name, price: v.price / unit, stock: v.stock, stock_was: v.stock })))
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
+  // Kept for every try, so a save whose answer got lost is not added twice.
+  const id = useRef(product?.id)
 
   async function choose(event) {
     const input = event.target
@@ -80,7 +82,7 @@ function Form({ supabase, product, categories }) {
       setPhotos(saved)
       const { error } = await supabase.rpc('save_product', {
         p: {
-          id: product?.id ?? newId(name),
+          id: (id.current ??= newId(name)),
           name, price, compare_price: compare,
           category: form.category, size: options.length ? '' : form.size.trim(),
           stock: options.length ? null : Number(form.stock), stock_was: product?.stock ?? null,

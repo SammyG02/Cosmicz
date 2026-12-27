@@ -30,6 +30,7 @@ function referenceFor(items) {
 const problems = {
   sold_out: 'Your order was not placed, because something in your bag just sold out. Check your bag and try again.',
   price_changed: 'Your order was not placed, because a price or delivery option has changed. Check the new total and try again.',
+  order_cancelled: 'Your earlier try was received and then cancelled. Press the button again to place a new order.',
   too_many: 'Your order was not placed, because there are already several new orders waiting. We will call you about those first.',
   invalid: 'Your order was not placed. Please check your details and try again.',
   'not-configured': 'We can’t take orders right now, so your order was not placed.',
@@ -80,9 +81,12 @@ export default function Checkout() {
         reload()
         return
       }
+      if (result?.error === 'order_cancelled') {
+        try { sessionStorage.removeItem(KEY) } catch { /* private browsing */ }
+      }
       if (result?.error === 'sold_out' || result?.error === 'price_changed') await reload()
       setError(result?.error === 'reference_used'
-        ? `We already have order ${reference} from your first try, with a different phone number. Please don’t order again unless nobody calls you.`
+        ? `We already have order ${reference} from your first try, with the details you entered then. We will call you about it, and you can change them on the phone.`
         : problems[result?.error] ?? 'We could not confirm your order. Please try again in a moment. You won’t be sent the same order twice.')
     } catch {
       setError('We could not confirm your order. Check your connection and try again. You won’t be sent the same order twice.')

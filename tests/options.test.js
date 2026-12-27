@@ -25,3 +25,34 @@ test('options have their own price and stock', async () => {
   assert.deepEqual(await stock(s), { serum: 4 })
   assert.equal((await place(s, { reference: 'CZ-BBBBBB', total: 3000 })).total, 3000)
 })
+
+test('stock stays right when a product gains or loses options', async () => {
+  const s = await open()
+  await save(s)
+  await place(s)
+  const split = (was) => save(s, { stock: null, stock_was: was, variants: [{ name: 'Red', price: 1000, stock: 1 }, { name: 'Pink', price: 1000, stock: 2 }] })
+  await assert.rejects(split(5), /stock_changed/, 'an order came in while the form was open')
+  await split(3)
+  const cancel = async (reference) => (await s.admin(`update orders set status = 'cancelled' where reference = $1 returning items`, [reference]))[0].items
+  assert.equal((await cancel('CZ-AAAAAA'))[0].returned, false)
+  assert.equal((await stock(s)).serum, 3)
+  await s.admin(`update orders set status = 'new'`)
+  assert.equal((await stock(s)).serum, 3, 'nothing was put back, so nothing is taken')
+
+  const red = (await s.admin(`select id from product_variants where name = 'Red'`))[0].id
+  await place(s, { reference: 'CZ-BBBBBB', items: [{ id: 'serum', variant: red, quantity: 1 }], total: 1000 })
+  await save(s, { stock: 4, stock_was: 2 })
+  assert.equal((await cancel('CZ-BBBBBB'))[0].returned, false)
+  assert.equal((await stock(s)).serum, 4)
+})
+
+test('saving a new product twice adds it once', async () => {
+  const s = await open()
+  await save(s)
+  await save(s)
+  assert.deepEqual(await stock(s), { serum: 5 })
+  const options = { id: 'lip', variants: [{ name: 'Red', price: 1, stock: 2 }] }
+  await save(s, options)
+  await save(s, options)
+  assert.deepEqual(await stock(s), { serum: 5, lip: 2, Red: 2 })
+})

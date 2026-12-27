@@ -23,6 +23,7 @@ function connect(s) {
       if (url.endsWith('/rpc/storefront')) return Response.json((await s.visitor('select storefront() as r'))[0].r)
       const body = JSON.parse(options.body)
       if (url.endsWith('/rpc/place_order')) return Response.json((await s.server('select place_order($1) as r', [body.p]))[0].r)
+      if (url.endsWith('/rpc/order_alerted')) { await s.server('select order_alerted($1)', [body.p_reference]); return Response.json(null) }
       if (url.endsWith('/rpc/track_order')) return Response.json((await s.server('select track_order($1, $2) as r', [body.p_reference, body.p_phone]))[0].r)
     } catch (error) { return Response.json({ code: 'P0001', message: error.message }, { status: 400 }) }
     throw new Error(`Unexpected request to ${url}`)
@@ -45,10 +46,14 @@ test('the order address checks, saves, alerts and tracks', async () => {
   }
   assert.equal((await send(order, { ...good, total: 1 })).error, 'price_changed')
   assert.equal(messages.length, 0)
+  assert.equal((await send(order, { ...good, reference: ['CZ-AAAAAA'] })).status, 400)
   s.telegram = 500
   assert.deepEqual(await send(order, good, { 'x-real-ip': '1.2.3.4' }), { status: 200, reference: 'CZ-AAAAAA', total: 2000 })
   assert.equal((await send(order, good)).status, 200)
-  assert.deepEqual(messages.map((m) => m.chat_id), ['1', '2'], 'a repeated order is not announced again')
+  s.telegram = 200
+  assert.equal((await send(order, good)).status, 200)
+  assert.equal((await send(order, good)).status, 200)
+  assert.deepEqual(messages.map((m) => m.chat_id), ['1', '2', '1', '2', '1', '2'], 'a failed alert is sent again on a retry, a sent one is not')
   assert.match(messages[0].text, /2 × Serum \(30 ml\)[^]*delivery not included[^]*Cash on delivery\n\nBuyer\n\+251911234567\nAddis Ababa, Bole$/)
   const { source } = (await s.db.query('select source from orders')).rows[0]
   assert.match(source, /^[0-9a-f]{32}$/)

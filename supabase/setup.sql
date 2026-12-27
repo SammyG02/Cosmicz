@@ -43,6 +43,7 @@ alter table public.products add column if not exists featured boolean not null d
 alter table public.orders add column if not exists delivery_name text not null default '';
 alter table public.orders add column if not exists delivery_fee integer not null default 0;
 alter table public.orders add column if not exists source text not null default '';  -- scrambled internet address, to limit fake orders
+alter table public.orders add column if not exists alerted boolean not null default false;
 alter table public.orders drop constraint if exists orders_status_check;
 alter table public.orders add constraint orders_status_check
   check (status in ('new', 'confirmed', 'shipped', 'delivered', 'cancelled'));
@@ -82,6 +83,7 @@ create table if not exists public.delivery_options (
   fee integer not null check (fee >= 0),
   position integer not null default 0
 );
+create unique index if not exists delivery_options_name on public.delivery_options (lower(name));
 
 -- One row of shop details. Anything left empty is not shown in the shop.
 create table if not exists public.settings (
@@ -225,7 +227,13 @@ begin
       (p->>'featured')::boolean, p->>'about', p->>'use', (p->>'visible')::boolean);
   else
     if not has_options and (p->>'stock')::integer is distinct from (p->>'stock_was')::integer
-      and current.stock is distinct from (p->>'stock_was')::integer then
+      and current.stock is distinct from (p->>'stock_was')::integer
+      and current.stock is distinct from (p->>'stock')::integer then
+      raise exception 'stock_changed';
+    end if;
+    -- The first time stock is split into options, it must still be what the admin saw.
+    if has_options and current.stock is distinct from (p->>'stock_was')::integer
+      and not exists (select 1 from public.product_variants where product_id = current.id and active) then
       raise exception 'stock_changed';
     end if;
     update public.products set
@@ -288,19 +296,26 @@ begin
   perform pg_advisory_xact_lock(hashtext(p->>'reference'));
   select * into existing from public.orders where reference = p->>'reference';
   if found then
-    if existing.phone <> p->>'phone' or public.order_key(existing.items) is distinct from public.order_key(p->'items') then
+    if existing.status = 'cancelled' then raise exception 'order_cancelled'; end if;
+    select * into way from public.delivery_options where id = nullif(p->>'delivery', '')::uuid;
+    if existing.phone <> p->>'phone' or existing.total is distinct from (p->>'total')::integer
+      or existing.delivery_name <> coalesce(way.name, '')
+      or public.order_key(existing.items) is distinct from public.order_key(p->'items')
+      or (existing.status <> 'new' and (existing.name, existing.city, existing.address, existing.note)
+        is distinct from (p->>'name', p->>'city', p->>'address', p->>'note')) then
       raise exception 'reference_used';
     end if;
     update public.orders
       set name = p->>'name', city = p->>'city', address = p->>'address', note = p->>'note'
       where id = existing.id and status = 'new';
-    return jsonb_build_object('repeat', true, 'total', existing.total, 'items', existing.items,
+    return jsonb_build_object('alerted', existing.alerted, 'total', existing.total, 'items', existing.items,
       'delivery_name', existing.delivery_name, 'delivery_fee', existing.delivery_fee);
   end if;
 
   -- Fake orders would empty the shelves. Many phones share one internet address in
   -- Ethiopia, so that limit is much looser than the one for a phone number.
   perform pg_advisory_xact_lock(hashtext(p->>'phone'));
+  if coalesce(p->>'source', '') <> '' then perform pg_advisory_xact_lock(hashtext(p->>'source')); end if;
   if (select count(*) from public.orders where phone = p->>'phone' and status = 'new' and created_at > now() - interval '1 day') >= 5
     or (coalesce(p->>'source', '') <> '' and
       (select count(*) from public.orders where source = p->>'source' and created_at > now() - interval '1 hour') >= 30) then
@@ -346,9 +361,15 @@ begin
   insert into public.orders (reference, name, phone, city, address, note, payment, items, total, delivery_name, delivery_fee, source)
   values (p->>'reference', p->>'name', p->>'phone', p->>'city', p->>'address', p->>'note', p->>'payment', lines, sum_total,
     coalesce(way.name, ''), coalesce(way.fee, 0), coalesce(p->>'source', ''));
-  return jsonb_build_object('repeat', false, 'total', sum_total, 'items', lines,
+  return jsonb_build_object('alerted', false, 'total', sum_total, 'items', lines,
     'delivery_name', coalesce(way.name, ''), 'delivery_fee', coalesce(way.fee, 0));
 end $$;
+
+-- Remembers that the owner was told, so a retry only sends an alert that is still missing.
+create or replace function public.order_alerted(p_reference text) returns void
+language sql security definer set search_path = '' as $$
+  update public.orders set alerted = true where reference = p_reference
+$$;
 
 -- What a customer may see about their own order. Needs both the number and the phone.
 create or replace function public.track_order(p_reference text, p_phone text) returns jsonb
@@ -359,31 +380,42 @@ language sql stable security definer set search_path = '' as $$
 $$;
 
 -- Cancelling puts the items back in stock. Undoing a cancellation takes them out again.
+-- If a product was given options, or lost them, since the order, there is no right place to
+-- put the item back. It is then marked `returned: false`, and the admin is told.
 create or replace function public.order_status_stock() returns trigger
 language plpgsql set search_path = '' as $$
 declare
   item record;
   direction integer;
+  lines jsonb := '[]';
+  moved boolean;
 begin
   if new.status = 'cancelled' and old.status <> 'cancelled' then direction := 1;
   elsif old.status = 'cancelled' and new.status <> 'cancelled' then direction := -1;
   else return new;
   end if;
   for item in
-    select i->>'id' as id, nullif(i->>'variant', '')::uuid as variant, (i->>'quantity')::integer as quantity
-    from jsonb_array_elements(new.items) i order by 1, 2
+    select i as line, i->>'id' as id, nullif(i->>'variant', '')::uuid as variant,
+      direction * (i->>'quantity')::integer as change, coalesce((i->>'returned')::boolean, true) as returned
+    from jsonb_array_elements(new.items) i order by 2, 3
   loop
-    perform 1 from public.products where id = item.id for update;
-    if item.variant is not null then
-      update public.product_variants set stock = stock + direction * item.quantity
-        where id = item.variant and stock + direction * item.quantity >= 0;
-    else
-      update public.products set stock = stock + direction * item.quantity
-        where id = item.id and stock + direction * item.quantity >= 0
-          and not exists (select 1 from public.product_variants where product_id = item.id and active);
+    moved := false;
+    if direction = 1 or item.returned then
+      perform 1 from public.products where id = item.id for update;
+      if item.variant is not null then
+        update public.product_variants set stock = stock + item.change
+          where id = item.variant and active and stock + item.change >= 0;
+      else
+        update public.products set stock = stock + item.change
+          where id = item.id and stock + item.change >= 0
+            and not exists (select 1 from public.product_variants where product_id = item.id and active);
+      end if;
+      moved := found;
+      if direction = -1 and not moved then raise exception 'not_enough_stock'; end if;
     end if;
-    if not found and direction = -1 then raise exception 'not_enough_stock'; end if;
+    lines := lines || case when direction = 1 then item.line || jsonb_build_object('returned', moved) else item.line - 'returned' end;
   end loop;
+  new.items := lines;
   return new;
 end $$;
 drop trigger if exists order_status_stock on public.orders;
@@ -412,6 +444,8 @@ revoke all on function public.place_order(jsonb) from public, anon, authenticate
 grant execute on function public.place_order(jsonb) to service_role;
 revoke all on function public.track_order(text, text) from public, anon, authenticated;
 grant execute on function public.track_order(text, text) to service_role;
+revoke all on function public.order_alerted(text) from public, anon, authenticated;
+grant execute on function public.order_alerted(text) to service_role;
 revoke all on function public.save_product(jsonb), public.admin_summary(), public.order_key(jsonb) from public, anon;
 grant execute on function public.save_product(jsonb), public.admin_summary() to authenticated;
 revoke all on function public.storefront() from public;

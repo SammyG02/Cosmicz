@@ -30,6 +30,7 @@ test('visitors and other logins are kept out', async () => {
       `select save_product('{"id": "serum"}')`,
       `select place_order('{}')`,
       `select track_order('CZ-AAAAAA', '+251911234567')`,
+      `select order_alerted('CZ-AAAAAA')`,
       `select * from admins`,
     ]) await assert.rejects(who(query), undefined, query)
   }

@@ -3,7 +3,7 @@ import { useProducts } from '../products.jsx'
 import { infoPages, unit } from '../shop.js'
 
 const retry = 'Not saved. Check your connection and try again.'
-const handle = (text) => text.trim().replace(/^https?:\/\//i, '').replace(/^(www\.)?[a-z.]+\.(com|me)\//i, '').replace(/^@/, '').replace(/[/?].*$/, '')
+const handle = (text) => text.trim().replace(/^.*profile\.php\?id=(\d+).*$/i, '$1').replace(/^https?:\/\//i, '').replace(/^(www\.)?[a-z.]+\.(com|me)\//i, '').replace(/^@/, '').replace(/[/?].*$/, '')
 
 function Details({ supabase, settings, changed }) {
   const [message, setMessage] = useState('')
@@ -45,7 +45,7 @@ function DeliveryOptions({ supabase, options, changed }) {
     const { name, fee } = Object.fromEntries(new FormData(form))
     if (!name.trim()) return
     const { error } = await supabase.from('delivery_options').insert({ name: name.trim(), fee: Math.round(Number(fee) * unit), position: options.length })
-    setMessage(error ? retry : `${name.trim()} was added.`)
+    setMessage(error ? (error.code === '23505' ? `${name.trim()} is already in the list.` : retry) : `${name.trim()} was added.`)
     if (!error) { form.reset(); changed() }
   }
   async function change(option, fee) {

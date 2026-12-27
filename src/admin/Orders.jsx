@@ -47,11 +47,13 @@ export default function Orders({ supabase }) {
     setMessage('')
     // Matching the old status stops two people changing the same order without noticing.
     const { data, error } = await supabase.from('orders').update({ status })
-      .eq('id', order.id).eq('status', order.status).select('id')
+      .eq('id', order.id).eq('status', order.status).select('items')
     if (error?.message === 'not_enough_stock') setMessage(`${order.reference} can’t be reopened, because there is not enough stock left.`)
     else if (error) setMessage(`${order.reference} was not changed. Check your connection and try again.`)
     else if (!data.length) setMessage(`${order.reference} was already changed somewhere else. The list is up to date now.`)
-    else setMessage(`${order.reference} is now ${statuses[status].toLowerCase()}.${status === 'cancelled' ? ' Its items are back in stock.' : ''}`)
+    else setMessage(`${order.reference} is now ${statuses[status].toLowerCase()}.${status === 'cancelled' ? data[0].items.some((i) => i.returned === false)
+        ? ` Not put back in stock, because the product’s options changed or it is gone: ${data[0].items.filter((i) => i.returned === false).map((i) => `${i.quantity} × ${i.name}`).join(', ')}. Please correct the stock yourself.`
+        : ' Its items are back in stock.' : ''}`)
     await load()
     setBusy(null)
   }
