@@ -5,7 +5,7 @@ export default function Loaded({ children }) {
   const { loading, failed, reload } = useProducts()
   if (loading) {
     return (
-      <section className="section" role="status" aria-label="Loading">
+      <section className="section loading-page" role="status" aria-label="Loading">
         <div className="grid">{[1, 2, 3, 4].map((n) => <div className="photo waiting" key={n} />)}</div>
       </section>
     )

@@ -60,6 +60,8 @@ h3 { margin: 0; font-size: 16px; font-weight: 500; }
 .add:hover { border-color: var(--ink); background: var(--ink); color: #fff; text-decoration: none; }
 .more { margin-top: 40px; }
 .waiting { aspect-ratio: 4 / 5; }
+/* Keeps the page still while the products arrive. */
+.loading-page { min-height: 100svh; }
 .steps ol { display: grid; grid-template-columns: repeat(3, 1fr); gap: 28px 40px; margin: 0; padding: 28px 0 0; border-top: 1px solid var(--line); list-style: none; }
 .steps p { margin-top: 6px; color: var(--muted); }
 
@@ -192,6 +194,7 @@ legend { padding: 0; margin-bottom: 8px; font-weight: 500; }
   .header { display: contents; font-size: 15px; }
   .bar { position: sticky; top: 0; z-index: 1; display: flex; align-items: center; justify-content: space-between; padding: 6px var(--gutter); background: #fff; font-size: 15px; }
   .header nav { gap: 24px; padding: 0 var(--gutter); font-size: 15px; }
+  .header nav.loading { min-height: 46.5px; }
   .filters > input, .filters select { width: calc(50% - 8px); }
   .tabs { width: 100%; }
   .range, .range input { flex: 1; }

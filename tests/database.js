@@ -6,7 +6,20 @@ export const ADMIN = '11111111-1111-1111-1111-111111111111'
 export const OTHER = '22222222-2222-2222-2222-222222222222'
 export const setup = readFileSync(new URL('../supabase/setup.sql', import.meta.url), 'utf8')
 
+// Preparing a database is slow, so each test gets a copy of one that is ready.
+const ready = new Map()
 export async function open(first = setup) {
+  if (!ready.has(first)) ready.set(first, prepare(first))
+  const db = await (await ready.get(first)).clone()
+  const as = (role, user) => (query, values = []) => db.transaction(async (t) => {
+    await t.query(`select set_config('request.uid', $1, true)`, [user ?? ''])
+    await t.exec(`set local role ${role}`)
+    return (await t.query(query, values)).rows
+  })
+  return { db, as, visitor: as('anon'), admin: as('authenticated', ADMIN), other: as('authenticated', OTHER), server: as('service_role') }
+}
+
+async function prepare(first) {
   const db = new PGlite()
   await db.exec(`
     create role anon nologin; create role authenticated nologin; create role service_role nologin bypassrls;
@@ -24,12 +37,7 @@ export async function open(first = setup) {
     insert into auth.users values ('${ADMIN}', 'admin@example.com'), ('${OTHER}', 'other@example.com');`)
   await db.exec(first)
   await db.exec(`insert into public.admins values ('${ADMIN}')`)
-  const as = (role, user) => (query, values = []) => db.transaction(async (t) => {
-    await t.query(`select set_config('request.uid', $1, true)`, [user ?? ''])
-    await t.exec(`set local role ${role}`)
-    return (await t.query(query, values)).rows
-  })
-  return { db, as, visitor: as('anon'), admin: as('authenticated', ADMIN), other: as('authenticated', OTHER), server: as('service_role') }
+  return db
 }
 
 export const product = (values = {}) => ({

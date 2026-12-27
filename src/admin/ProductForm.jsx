@@ -113,7 +113,7 @@ function Form({ supabase, product, categories }) {
             {photos.map((p, i) => (
               <li key={p.preview ?? p}>
                 <span className="photo"><img src={p.preview ?? p} {...(p.preview ? {} : photoSizes(p, '120px'))} alt={`Photo ${i + 1}`} /></span>
-                {i > 0 && <button className="plain" type="button" aria-label={`Make photo ${i + 1} the main photo`} onClick={() => setPhotos([p, ...photos.filter((x) => x !== p)])}>Make main</button>}
+                {i > 0 && <button className="plain" type="button" aria-label={`Make main: photo ${i + 1}`} onClick={() => setPhotos([p, ...photos.filter((x) => x !== p)])}>Make main</button>}
                 <button className="plain" type="button" aria-label={`Remove photo ${i + 1}`} onClick={() => setPhotos(photos.filter((x) => x !== p))}>Remove</button>
               </li>
             ))}

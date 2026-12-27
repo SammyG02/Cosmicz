@@ -20,7 +20,7 @@ const Admin = lazy(() => import('./admin/Admin.jsx'))
 
 function Header() {
   const { count } = useBag()
-  const { categories } = useProducts()
+  const { categories, loading } = useProducts()
   const { pathname } = useLocation()
   const [params] = useSearchParams()
   const current = pathname === '/shop' ? params.get('category') : null
@@ -30,10 +30,10 @@ function Header() {
         <Link className="logo" to="/">{shop.name}</Link>
         <div className="actions">
           <Link to="/shop" state={{ search: true }}>Search</Link>
-          <NavLink to="/bag" aria-label={`Bag, ${count} ${count === 1 ? 'item' : 'items'}`}>Bag ({count})</NavLink>
+          <NavLink to="/bag">Bag ({count})</NavLink>
         </div>
       </div>
-      <nav aria-label="Categories">
+      <nav aria-label="Categories" className={loading ? 'loading' : undefined}>
         {categories.map((c) => (
           <Link key={c} to={`/shop?category=${encodeURIComponent(c)}`} aria-current={current === c ? 'page' : undefined}>{c}</Link>
         ))}

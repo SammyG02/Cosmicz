@@ -1,7 +1,6 @@
 import { Link } from 'react-router'
 import { useBag } from '../bag.jsx'
 import { onSale, photoSizes } from '../products.jsx'
-import { money } from '../shop.js'
 import Price from './Price.jsx'
 
 export default function ProductCard({ product: p, eager = false }) {
@@ -17,8 +16,8 @@ export default function ProductCard({ product: p, eager = false }) {
         <Price product={p} />
       </Link>
       {p.stock > 0 && (p.variants.length
-        ? <Link className="add" to={`/product/${p.id}`} aria-label={`Choose an option for ${p.name}, from ${money(p.price)}`}>Choose option</Link>
-        : <button className="add" type="button" aria-label={`Add ${p.name} to bag`} onClick={() => add(p)}>Add to bag</button>)}
+        ? <Link className="add" to={`/product/${p.id}`} aria-label={`Choose option for ${p.name}`}>Choose option</Link>
+        : <button className="add" type="button" aria-label={`Add to bag: ${p.name}`} onClick={() => add(p)}>Add to bag</button>)}
     </article>
   )
 }
