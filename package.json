@@ -9,7 +9,8 @@
     "preview": "vite preview",
     "test": "node --test --test-force-exit tests/",
     "samples": "node --env-file=.env scripts/samples.js add",
-    "samples:remove": "node --env-file=.env scripts/samples.js remove"
+    "samples:remove": "node --env-file=.env scripts/samples.js remove",
+    "bot": "node --env-file=.env scripts/bot.js"
   },
   "dependencies": {
     "@fontsource-variable/instrument-sans": "^6.0.0",

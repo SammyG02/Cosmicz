@@ -55,15 +55,22 @@ so ordering and order tracking only work on Vercel.
 
 When `supabase/setup.sql` changes, run it again before deploying. It keeps all data.
 
-## Order alerts on Telegram
+## Telegram bot
 
-Orders are always saved in `/admin`. To also get a message for each one, add these
-in Vercel and redeploy:
+The bot sends every new order, and the owners can run the shop from it with buttons:
+move orders along, change stock and prices, hide products, add a product from a photo,
+and see a summary.
 
-- `TELEGRAM_BOT_TOKEN`: create a bot with @BotFather in Telegram.
-- `TELEGRAM_CHAT_ID`: the chat that should receive orders. Send your bot a message,
-  then open `https://api.telegram.org/bot<TOKEN>/getUpdates` and copy `chat.id`.
-  For several people, separate their numbers with commas: `111,222`.
+1. Create a bot with @BotFather in Telegram.
+2. Add these in Vercel and in `.env`, then redeploy:
+   - `TELEGRAM_BOT_TOKEN`: the token from @BotFather.
+   - `TELEGRAM_CHAT_ID`: who may use the bot. Separate several numbers with commas:
+     `111,222`. Anyone who is not listed yet can message the bot to see their number.
+3. Run `npm run bot` once, after the site is deployed. Run it again if the token or
+   `SUPABASE_SECRET_KEY` changes.
+
+Everyone listed can change orders and products, so only add people who run the shop.
+Use the bot in a private chat. In a group only the buttons work.
 
 ## Good to know
 

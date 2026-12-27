@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { details, open, save } from './database.js'
+import { connect } from './internet.js'
 
 process.env.VITE_SUPABASE_URL = 'https://test.supabase.co/rest/v1/'
 process.env.VITE_SUPABASE_PUBLISHABLE_KEY = 'public'
@@ -12,24 +13,6 @@ const { POST: track } = await import('../api/track.js')
 const { GET: page } = await import('../api/page.js')
 const { GET: sitemap } = await import('../api/sitemap.js')
 
-// Sends the server's requests to the test database, and keeps Telegram messages.
-function connect(s) {
-  const messages = []
-  globalThis.fetch = async (input, options = {}) => {
-    const url = String(input.url ?? input)
-    if (url.includes('api.telegram.org')) { messages.push(JSON.parse(options.body)); return Response.json({}, { status: s.telegram ?? 200 }) }
-    if (url.endsWith('/index.html')) return new Response('<head><!--meta--><title>Cosmicz</title><!--/meta--></head>')
-    try {
-      if (url.endsWith('/rpc/storefront')) return Response.json((await s.visitor('select storefront() as r'))[0].r)
-      const body = JSON.parse(options.body)
-      if (url.endsWith('/rpc/place_order')) return Response.json((await s.server('select place_order($1) as r', [body.p]))[0].r)
-      if (url.endsWith('/rpc/order_alerted')) { await s.server('select order_alerted($1)', [body.p_reference]); return Response.json(null) }
-      if (url.endsWith('/rpc/track_order')) return Response.json((await s.server('select track_order($1, $2) as r', [body.p_reference, body.p_phone]))[0].r)
-    } catch (error) { return Response.json({ code: 'P0001', message: error.message }, { status: 400 }) }
-    throw new Error(`Unexpected request to ${url}`)
-  }
-  return messages
-}
 const send = async (handler, body, headers) => {
   const answer = await handler(new Request('https://shop/api', { method: 'POST', headers, body: typeof body === 'string' ? body : JSON.stringify(body) }))
   return { status: answer.status, ...(await answer.json()) }
@@ -38,7 +21,7 @@ const send = async (handler, body, headers) => {
 test('the order address checks, saves, alerts and tracks', async () => {
   const s = await open()
   await save(s)
-  const messages = connect(s)
+  const { messages } = connect(s)
   const good = { ...details({ phone: '0911 234 567' }), website: '' }
   for (const bad of ['nope', 'null', { ...good, website: 'x' }, { ...good, name: ' ' }, { ...good, phone: '123' }, { ...good, payment: 'telebirr' }, { ...good, total: null }, { ...good, delivery: 'x' },
     { ...good, items: [null] }, { ...good, items: [] }, { ...good, items: [good.items[0], good.items[0]] }, { ...good, items: [{ id: 'serum', quantity: 21 }] }, { ...good, items: [{ id: 'serum', variant: 'x', quantity: 1 }] }, { ...good, reference: 'x' }]) {
@@ -54,7 +37,7 @@ test('the order address checks, saves, alerts and tracks', async () => {
   assert.equal((await send(order, good)).status, 200)
   assert.equal((await send(order, good)).status, 200)
   assert.deepEqual(messages.map((m) => m.chat_id), ['1', '2', '1', '2', '1', '2'], 'a failed alert is sent again on a retry, a sent one is not')
-  assert.match(messages[0].text, /2 × Serum \(30 ml\)[^]*delivery not included[^]*Cash on delivery\n\nBuyer\n\+251911234567\nAddis Ababa, Bole$/)
+  assert.match(messages[0].text, /2 × Serum \(30 ml\)[^]*delivery not included\nCash on delivery\n\nBuyer\n\+251911234567\nAddis Ababa, Bole$/)
   const { source } = (await s.db.query('select source from orders')).rows[0]
   assert.match(source, /^[0-9a-f]{32}$/)
 

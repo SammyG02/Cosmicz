@@ -9,6 +9,7 @@ React 19 + Vite + React Router shop for cosmetics and health care. See README.md
 - Checkout may only confirm an order after `api/order.js` reports that Supabase saved it. Telegram is only an alert.
 - No made-up policies, reviews, sales figures or products. Details the owner has not filled in stay hidden.
 - The only exception is the owner's sample products (`npm run samples`, removed with `npm run samples:remove`). They must say they are samples.
+- The Telegram bot (`api/_bot.js`) is an admin tool driven by buttons, not commands. Only chats in `TELEGRAM_CHAT_ID` may use it.
 - `vercel.json` has a strict Content-Security-Policy: no inline scripts or styles, and no new outside services without updating it.
 - Commit after each important change. Pushing to `main` deploys the live site, so ask first, and run `supabase/setup.sql` before deploying if it changed.
 - Hosting: GitHub (SammyG02/Cosmicz) and Vercel.

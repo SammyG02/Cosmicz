@@ -425,7 +425,7 @@ create trigger order_status_stock before update of status on public.orders
 -- Figures for the admin overview. Cash is only counted once an order is delivered.
 create or replace function public.admin_summary() returns jsonb
 language sql stable set search_path = '' as $$
-  select case when public.is_admin() then jsonb_build_object(
+  select case when public.is_admin() or current_user = 'service_role' then jsonb_build_object(
     'new', (select count(*) from public.orders where status = 'new'),
     'confirmed', (select count(*) from public.orders where status = 'confirmed'),
     'shipped', (select count(*) from public.orders where status = 'shipped'),
@@ -439,6 +439,52 @@ language sql stable set search_path = '' as $$
       where p.visible and coalesce(v.stock, p.stock) <= 3 order by 4, 2 limit 20) l), '[]')
   ) end
 $$;
+
+-- For the Telegram bot: what each chat is in the middle of, and the last message handled.
+create table if not exists public.bot_chats (
+  chat_id bigint primary key,
+  last_update bigint not null default 0,
+  step text not null default '',
+  draft jsonb not null default '{}'
+);
+alter table public.bot_chats enable row level security;
+revoke all on public.bot_chats from anon, authenticated;
+
+-- Answers null if this message was just handled. Numbers are not always rising: Telegram
+-- picks a new one after a quiet week.
+create or replace function public.bot_begin(p_chat bigint, p_update bigint) returns jsonb
+language sql security definer set search_path = '' as $$
+  insert into public.bot_chats as b (chat_id, last_update) values (p_chat, p_update)
+  on conflict (chat_id) do update set last_update = excluded.last_update where b.last_update <> excluded.last_update
+  returning jsonb_build_object('step', b.step, 'draft', b.draft)
+$$;
+
+-- Sets a stock or price, or adds to a stock, without losing an order that arrives meanwhile.
+create or replace function public.bot_change(p_id text, p_variant uuid, p_field text, p_value integer, p_add boolean) returns boolean
+language plpgsql security definer set search_path = '' as $$
+declare
+  target text := coalesce(p_id, (select product_id from public.product_variants where id = p_variant));
+begin
+  perform 1 from public.products where id = target for update;
+  if p_variant is not null then
+    update public.product_variants set
+      stock = case when p_field <> 'stock' then stock when p_add then greatest(0, stock + p_value) else p_value end,
+      price = case when p_field = 'price' then p_value else price end
+    where id = p_variant and active;
+  else
+    update public.products set
+      stock = case when p_field <> 'stock' then stock when p_add then greatest(0, stock + p_value) else p_value end,
+      price = case when p_field = 'price' then p_value else price end
+    where id = p_id and not exists (select 1 from public.product_variants where product_id = p_id and active);
+  end if;
+  return found;
+end $$;
+revoke all on function public.bot_begin(bigint, bigint), public.bot_change(text, uuid, text, integer, boolean) from public, anon, authenticated;
+grant execute on function public.bot_begin(bigint, bigint), public.bot_change(text, uuid, text, integer, boolean), public.admin_summary() to service_role;
+grant select, update on public.bot_chats to service_role;
+grant select, update (status) on public.orders to service_role;
+grant update on public.product_variants to service_role;
+grant execute on function public.is_admin() to service_role;
 
 -- For scripts/samples.js, which adds and removes the sample products.
 grant select, insert, delete on public.products, public.product_variants to service_role;

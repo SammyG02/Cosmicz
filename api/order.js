@@ -1,5 +1,6 @@
 import { createHmac } from 'node:crypto'
-import { ethiopianPhone, MAX, money, payments, REFERENCE, shop } from '../src/shop.js'
+import { ethiopianPhone, MAX, payments, REFERENCE, shop } from '../src/shop.js'
+import { allowedChats, orderMessage, telegram } from './_bot.js'
 import { database, reply } from './_server.js'
 
 const UUID = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/
@@ -55,7 +56,7 @@ export async function POST(request) {
   }
 
   // The order is safe now. A Telegram problem must not make the customer order again.
-  if (!saved.alerted && await notify({ reference, name, phone, city, address, note, payment, ...saved })) {
+  if (!saved.alerted && await notify(supabase, reference)) {
     const { error } = await supabase.rpc('order_alerted', { p_reference: reference })
     if (error) console.error('Alert not recorded', reference, error.message)
   }
@@ -69,35 +70,18 @@ function visitor(request) {
 }
 
 // Answers whether anybody was told.
-async function notify(order) {
-  const { TELEGRAM_BOT_TOKEN: token, TELEGRAM_CHAT_ID: ids = '' } = process.env
-  const chats = ids.split(',').map((id) => id.trim()).filter(Boolean)
-  if (!token || !chats.length) return false
-  const message = [
-    `New order ${order.reference}`, '',
-    ...order.items.map((i) => `${i.quantity} × ${i.name}${i.size && ` (${i.size})`}: ${money(i.price * i.quantity)}`),
-    order.delivery_name ? `Delivery, ${order.delivery_name}: ${money(order.delivery_fee)}` : null,
-    `Total: ${money(order.total)}${order.delivery_name ? '' : ', delivery not included'}`,
-    `Payment: ${order.payment.name}`, '',
-    order.name, order.phone, `${order.city}, ${order.address}`, order.note && `Note: ${order.note}`,
-  ].filter((line) => line !== null).join('\n').trim()
-  // Each person is sent their own copy, so one failure does not stop the others.
-  const sent = await Promise.all(chats.map((chat) => send(token, chat, message, order.reference)))
-  return sent.includes(true)
-}
-
-async function send(token, chat, message, reference) {
-  try {
-    const sent = await fetch(`https://api.telegram.org/bot${token}/sendMessage`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ chat_id: chat, text: message.slice(0, 4000) }),
-      signal: AbortSignal.timeout(5000),
-    })
-    if (!sent.ok) throw new Error(`Telegram answered ${sent.status}`)
-    return true
-  } catch (error) {
-    console.error('Telegram alert not sent', reference, error.name === 'Error' ? error.message : error.name)
+async function notify(supabase, reference) {
+  const chats = allowedChats()
+  if (!process.env.TELEGRAM_BOT_TOKEN || !chats.length) return false
+  const { data, error } = await supabase.from('orders').select('*').eq('reference', reference)
+  if (error || !data.length) {
+    console.error('Telegram alert not sent', reference, error?.message ?? 'order not found')
     return false
   }
+  const { text, keys } = orderMessage(data[0], `New order ${reference}`)
+  // Each person is sent their own copy, so one failure does not stop the others.
+  const sent = await Promise.all(chats.map((chat) =>
+    telegram('sendMessage', { chat_id: chat, text, parse_mode: 'HTML', link_preview_options: { is_disabled: true }, reply_markup: { inline_keyboard: keys } })
+      .then(() => true, (problem) => { console.error('Telegram alert not sent', reference, problem.message); return false })))
+  return sent.includes(true)
 }
