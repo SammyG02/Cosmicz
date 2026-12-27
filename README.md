@@ -6,15 +6,18 @@ A responsive React shop for cosmetics and health care products.
 npm install
 npm run dev      # http://localhost:5173
 npm run build    # production files in dist/
+npm test         # runs the real database script and server code
 ```
 
-- Products, stock, photos and orders are managed at `/admin`.
-- Shop name, currency, categories and payment methods are in `src/shop.js`.
+- Products, options, stock, orders, categories, delivery prices, contact details and
+  policies are managed at `/admin`. Empty details are not shown in the shop.
+- Shop name, address, currency and payment methods are in `src/shop.js`. The address
+  is also in `index.html` and `public/robots.txt`.
 - Colours and layout are in `src/styles.css`.
 
 ## Connecting Supabase
 
-Until this is done the shop shows sample products and checkout takes no orders.
+The shop cannot load products until this is done.
 
 1. Create a project at https://supabase.com.
 2. Open SQL Editor, paste all of `supabase/setup.sql` and press Run.
@@ -26,15 +29,20 @@ Until this is done the shop shows sample products and checkout takes no orders.
    insert into public.admins select id from auth.users where email = 'owner@example.com' returning user_id;
    ```
 
-5. In Vercel, open Settings > Environment Variables and add:
+5. In Authentication > Sign In / Providers, turn off "Allow new users to sign up".
+   Customers do not need accounts.
+6. In Vercel, open Settings > Environment Variables and add:
    - `VITE_SUPABASE_URL`: the project URL
    - `VITE_SUPABASE_PUBLISHABLE_KEY`: the publishable key
    - `SUPABASE_SECRET_KEY`: the secret key. It bypasses every access rule, so keep it
      out of the code and never give it a `VITE_` prefix.
-6. Redeploy. The owner logs in at `/admin`.
+7. Redeploy. The owner logs in at `/admin`.
 
 To use the database with `npm run dev`, copy the two `VITE_` lines of `.env.example`
-into `.env.local`. This is the live data. `npm run dev` does not run `api/order.js`.
+into `.env.local`. This is the live data. `npm run dev` does not run the code in `api/`,
+so ordering and order tracking only work on Vercel.
+
+When `supabase/setup.sql` changes, run it again before deploying. It keeps all data.
 
 ## Order alerts on Telegram
 
@@ -46,9 +54,14 @@ in Vercel and redeploy:
   then open `https://api.telegram.org/bot<TOKEN>/getUpdates` and copy `chat.id`.
   For several people, separate their numbers with commas: `111,222`.
 
-## Not done yet
+## Good to know
 
 - Only cash on delivery works. Telebirr, CBE Birr and card are shown as coming soon
-  (`payments` in `src/shop.js`).
-- Nothing limits how many orders one person can place. Cancelling a fake order in
-  `/admin` puts its items back in stock.
+  (`payments` in `src/shop.js`). Each needs a merchant account, and a server check with
+  the provider before an order may be marked as paid.
+- An order counts as paid once it is marked delivered.
+- One phone number can have 5 new orders waiting per day, and one internet address can
+  place 30 orders an hour (`place_order` in `supabase/setup.sql`).
+- There are no customer accounts. Customers look up an order with its number and their
+  phone number at `/track`.
+- The shop loads all products at once, which is fine for several hundred.

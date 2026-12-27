@@ -69,7 +69,7 @@ export default function Shop() {
         </select>
       </div>
       <div className="filters narrowing">
-        <label className="check"><input type="checkbox" checked={inStock} onChange={(e) => set('stock', e.target.checked ? '1' : '')} />In stock only</label>
+        <label className="check"><input type="checkbox" checked={inStock} onChange={(e) => set('stock', e.target.checked ? '1' : '')} />In stock</label>
         <div className="range" role="group" aria-label="Price in birr">
           <input type="number" min="0" inputMode="numeric" aria-label="Lowest price in birr" placeholder="Min birr" value={params.get('min') ?? ''} onChange={(e) => set('min', e.target.value)} />
           <input type="number" min="0" inputMode="numeric" aria-label="Highest price in birr" placeholder="Max birr" value={params.get('max') ?? ''} onChange={(e) => set('max', e.target.value)} />

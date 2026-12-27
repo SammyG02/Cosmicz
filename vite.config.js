@@ -12,4 +12,8 @@ const notFoundPage = {
   closeBundle() { copyFileSync(join(folder, 'index.html'), join(folder, '404.html')) },
 }
 
-export default defineConfig({ plugins: [react(), notFoundPage] })
+export default defineConfig({
+  plugins: [react(), notFoundPage],
+  // Built-in files would be blocked by the security rules in vercel.json.
+  build: { assetsInlineLimit: 0 },
+})

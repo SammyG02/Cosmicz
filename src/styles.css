@@ -149,7 +149,7 @@ legend { padding: 0; margin-bottom: 8px; font-weight: 500; }
 .notice { min-height: 24px; margin-bottom: 16px; font-weight: 500; }
 .label { font-weight: 500; }
 .uploads { display: flex; flex-wrap: wrap; gap: 12px; margin: 12px 0; padding: 0; list-style: none; }
-.uploads li { display: grid; width: 112px; justify-items: start; }
+.uploads li { display: grid; align-content: start; width: 112px; justify-items: start; }
 .uploads .plain { padding: 8px 0; }
 .option-row { display: grid; grid-template-columns: 2fr 1fr 1fr auto; align-items: end; gap: 8px; padding: 12px 0; }
 .figures { display: grid; grid-template-columns: repeat(3, 1fr); gap: 16px; margin: 0 0 24px; }

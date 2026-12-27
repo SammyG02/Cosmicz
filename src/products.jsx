@@ -31,6 +31,8 @@ export function ProductsProvider({ children }) {
   const value = {
     ...rest,
     products,
+    // Customers only see categories that have something in them.
+    categories: rest.categories.filter((c) => products.some((p) => p.category === c)),
     loading: !data && !failed,
     failed: !data && failed,
     reload,

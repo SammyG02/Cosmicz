@@ -124,7 +124,7 @@ export default function Checkout() {
             ))}
           </fieldset>
           <p role="alert" className="error">{error}</p>
-          <button className="button" type="submit" disabled={sending}>{sending ? 'Sending order' : `Place order, ${money(total)}`}</button>
+          <button className="button" type="submit" disabled={sending}>{sending ? 'Sending order' : options.length && !delivery ? 'Place order' : `Place order, ${money(total)}`}</button>
           {settings.privacy && <p className="muted">We use your details to deliver your order. <Link className="text-link" to="/privacy">Privacy</Link></p>}
         </form>
         <aside className="summary">

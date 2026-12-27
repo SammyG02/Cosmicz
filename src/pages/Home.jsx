@@ -15,9 +15,11 @@ function Row({ title, products }) {
 
 export default function Home() {
   const { products, categories, settings } = useProducts()
-  const featured = products.filter((p) => p.featured).slice(0, 4)
+  // A shop with only a few products shows them once, in one row.
+  const small = products.length <= 4
+  const featured = small ? [] : products.filter((p) => p.featured).slice(0, 4)
   const newest = products.filter((p) => !featured.includes(p)).slice(0, 4)
-  const tiles = categories.map((name) => ({ name, product: products.find((p) => p.category === name) })).filter((t) => t.product)
+  const tiles = small ? [] : categories.map((name) => ({ name, product: products.find((p) => p.category === name) }))
   return (
     <>
       <Title />
