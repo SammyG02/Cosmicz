@@ -2,17 +2,8 @@ import { useEffect, useState } from 'react'
 import { Link, useLocation, useParams } from 'react-router'
 import OrderLines from '../components/OrderLines.jsx'
 import Title from '../components/Title.jsx'
+import { findOrder, lastOrder } from '../orders.js'
 import { date, ethiopianPhone, REFERENCE } from '../shop.js'
-
-const KEY = 'cosmicz-last-order'
-
-// Lets the customer refresh the confirmation page. Forgotten when the tab closes.
-export function remember(reference, phone) {
-  try { sessionStorage.setItem(KEY, JSON.stringify({ reference, phone })) } catch { /* private browsing */ }
-}
-function recall() {
-  try { return JSON.parse(sessionStorage.getItem(KEY)) ?? {} } catch { return {} }
-}
 
 const meaning = {
   new: 'We have your order and will call you to confirm it.',
@@ -22,29 +13,28 @@ const meaning = {
   cancelled: 'This order was cancelled.',
 }
 
-async function look(reference, phone) {
-  const response = await fetch('/api/track', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ reference, phone }) })
-  if (response.ok) return response.json()
-  throw new Error(response.status === 404 ? 'We can’t find that order. Check the order number and use the phone number you ordered with.' : 'We can’t look up orders right now. Please try again in a moment.')
-}
+const missing = 'We can’t find that order. Check the order number and use the phone number you ordered with.'
+const unavailable = 'We can’t look up orders right now. Check your connection and try again in a moment.'
 
 export default function Track() {
   const { reference: fromAddress = '' } = useParams()
   const { state } = useLocation()
-  const saved = recall()
-  const knownPhone = state?.phone ?? (saved.reference === fromAddress ? saved.phone : '')
+  const saved = lastOrder()
+  const knownPhone = state?.phone ?? (saved?.reference === fromAddress ? saved.phone : '')
   const [order, setOrder] = useState(null)
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(Boolean(fromAddress && knownPhone))
+  // The thank-you page turns into the normal one as soon as the order moves on.
+  const placed = Boolean(state?.placed) && (!order || order.status === 'new')
 
   useEffect(() => {
     if (!fromAddress || !knownPhone) return
     let current = true
-    look(fromAddress, knownPhone)
-      .then((found) => { if (current) setOrder(found) }, (e) => { if (current && !state?.placed) setError(e.message) })
+    findOrder(fromAddress, knownPhone)
+      .then((found) => { if (current) { setOrder(found); if (!found) setError(missing) } }, () => { if (current) setError(unavailable) })
       .finally(() => { if (current) setBusy(false) })
     return () => { current = false }
-  }, [fromAddress, knownPhone, state?.placed])
+  }, [fromAddress, knownPhone])
 
   async function submit(event) {
     event.preventDefault()
@@ -55,23 +45,25 @@ export default function Track() {
     setBusy(true)
     setError('')
     try {
-      setOrder(await look(number, phone))
-    } catch (e) {
-      setError(e instanceof TypeError ? 'Check your connection and try again.' : e.message)
+      const found = await findOrder(number, phone)
+      setOrder(found)
+      if (!found) setError(missing)
+    } catch {
+      setError(unavailable)
     }
     setBusy(false)
   }
 
-  if (state?.placed || order) {
+  if (placed || order) {
     return (
       <section className="section text">
-        <Title hidden>{state?.placed ? 'Order received' : 'Your order'}</Title>
-        <h1>{state?.placed ? 'Thank you, we have your order' : `Order ${order.reference}`}</h1>
-        {state?.placed && <p>Your order number is <strong>{fromAddress}</strong>. Keep it to check your order later. We will call {state.phone} to confirm it.</p>}
+        <Title hidden>{placed ? 'Order received' : 'Your order'}</Title>
+        <h1 role="status">{placed ? 'Thank you, we have your order' : `Order ${order.reference}`}</h1>
+        {placed && <p>Your order number is <strong>{fromAddress}</strong>. Keep it to check your order later. We will call {state.phone} to confirm it.</p>}
         {order && (
           <>
-            {!state?.placed && <p className="muted">Ordered {date.format(new Date(order.created_at))}</p>}
-            {!state?.placed && <p role="status">{meaning[order.status]}</p>}
+            {!placed && <p className="muted">Ordered {date.format(new Date(order.created_at))}</p>}
+            {!placed && <p role="status">{meaning[order.status]}</p>}
             <div className="summary">
               <OrderLines items={order.items} delivery={order.delivery_name ? { name: order.delivery_name, fee: order.delivery_fee } : null} total={order.total} />
               <p className="muted">Cash on delivery</p>

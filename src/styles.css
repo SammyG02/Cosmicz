@@ -16,8 +16,12 @@ button { cursor: pointer; }
 .muted { color: var(--muted); }
 .row { display: flex; justify-content: space-between; gap: 12px; }
 .row > :last-child:not(:first-child) { flex: none; }
+.row > :first-child, h1, h2 { overflow-wrap: anywhere; }
 .text-link { text-decoration: underline; text-underline-offset: 4px; }
-.plain { border: 0; background: none; padding: 10px 0; color: var(--muted); }
+/* Links that stand alone get a finger-sized area. */
+.heading .text-link, .summary > .text-link, form > .text-link, .info > .text-link, p > .text-link:only-child, .plain-list a { display: inline-block; padding: 10px 0; }
+.summary > .text-link, form > .text-link, .info > .text-link { justify-self: start; }
+.plain { min-height: 44px; border: 0; background: none; padding: 10px 0; color: var(--muted); }
 .button { display: inline-flex; align-items: center; justify-content: center; min-height: 52px; padding: 0 26px; border: 0; background: var(--ink); color: #fff; font-weight: 500; }
 .button:hover { background: #3a3a38; text-decoration: none; }
 .skip { position: absolute; left: -999px; }
@@ -25,6 +29,8 @@ button { cursor: pointer; }
 
 .header { position: sticky; top: 0; z-index: 1; display: flex; align-items: center; justify-content: space-between; gap: 28px; padding: 10px var(--gutter); background: #fff; font-size: 15px; }
 .bar { display: contents; }
+/* Long menus scroll sideways, the names never shrink. */
+.header a, .admin-nav a, .actions { flex: none; }
 .header a { padding: 12px 0; white-space: nowrap; }
 .header .logo { font-size: 22px; font-weight: 600; letter-spacing: -0.03em; padding: 8px 0; }
 .header nav { display: flex; gap: 28px; overflow-x: auto; }
@@ -64,6 +70,7 @@ h3 { margin: 0; font-size: 16px; font-weight: 500; }
 .loading-page { min-height: 100svh; }
 .steps ol { display: grid; grid-template-columns: repeat(3, 1fr); gap: 28px 40px; margin: 0; padding: 28px 0 0; border-top: 1px solid var(--line); list-style: none; }
 .steps p { margin-top: 6px; color: var(--muted); }
+.steps p > .text-link { display: inline; padding: 0; }
 
 .filters { display: flex; flex-wrap: wrap; align-items: center; gap: 12px 16px; margin-bottom: 20px; }
 .tabs { display: flex; flex-wrap: wrap; gap: 0 24px; margin-right: auto; }
@@ -141,6 +148,7 @@ legend { padding: 0; margin-bottom: 8px; font-weight: 500; }
 .facts dd { margin: 0; overflow-wrap: anywhere; }
 .toast { position: fixed; left: 16px; right: 16px; bottom: 16px; z-index: 3; display: flex; justify-content: center; pointer-events: none; }
 .toast div { display: flex; align-items: center; justify-content: space-between; gap: 20px; width: 100%; max-width: 440px; padding: 6px 18px; background: var(--ink); color: #fff; pointer-events: auto; }
+.toast a:focus-visible { outline-color: #fff; }
 .toast span { padding: 8px 0; }
 .toast a { flex: none; padding: 10px 0; text-decoration: underline; text-underline-offset: 4px; }
 
@@ -198,6 +206,7 @@ legend { padding: 0; margin-bottom: 8px; font-weight: 500; }
   .filters > input, .filters select { width: calc(50% - 8px); }
   .tabs { width: 100%; }
   .range, .range input { flex: 1; }
+  .admin-nav { gap: 15px; font-size: 15px; }
   .figures { grid-template-columns: 1fr; gap: 8px; }
   .option-row { grid-template-columns: 1fr 1fr; }
   .option-row label:first-child { grid-column: 1 / -1; }

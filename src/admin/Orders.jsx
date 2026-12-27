@@ -20,6 +20,7 @@ export default function Orders({ supabase }) {
   const [orders, setOrders] = useState(null)
   const [more, setMore] = useState(false)
   const [message, setMessage] = useState('')
+  const [failed, setFailed] = useState(false)
   const [busy, setBusy] = useState(null)
   const latest = useRef(0)
 
@@ -29,7 +30,8 @@ export default function Orders({ supabase }) {
     const { data, error } = await (search ? matching(all, search) : all.in('status', views[view]))
       .order('created_at', { ascending: false }).limit(size + 1)
     if (request !== latest.current) return
-    if (error) return setMessage('Could not load the orders. Check your connection and refresh.')
+    setFailed(Boolean(error))
+    if (error) return
     setOrders(data.slice(0, size))
     setMore(data.length > size)
   }, [supabase, view, size, search])
@@ -74,8 +76,9 @@ export default function Orders({ supabase }) {
         <button className="plain" type="button" onClick={() => { setMessage(''); load() }}>Refresh</button>
       </div>
       <p className="notice" role="status">{message}</p>
+      {failed && <p className="error" role="alert">Could not load the orders. Check your connection and refresh.</p>}
       {search && orders && <p className="muted">All orders matching “{search}”</p>}
-      {!orders && !message && <p className="muted">Loading</p>}
+      {!orders && !failed && <p className="muted">Loading</p>}
       {orders?.length === 0 && <p className="muted">No orders here.</p>}
       <ul className="orders">
         {orders?.map((o) => (

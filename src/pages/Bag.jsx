@@ -27,7 +27,7 @@ export default function Bag() {
                   <p className="muted">{[detail, quantity > 1 && `${money(price)} each`].filter(Boolean).join(', ')}</p>
                   {reduced && <p className="error">{quantity ? `Only ${quantity} left, so we changed the quantity.` : 'Sold out'}</p>}
                   <div className="row">{quantity > 0 && <Quantity value={quantity} max={max} name={name} onChange={(n) => setQuantity(key, n)} />}
-                    <button className="plain" type="button" aria-label={`Remove ${name}`} onClick={() => setQuantity(key, 0)}>Remove</button></div>
+                    <button className="plain" type="button" aria-label={`Remove ${name}`} onClick={() => { setQuantity(key, 0); document.getElementById('main').focus({ preventScroll: true }) }}>Remove</button></div>
                 </div>
               </li>
             )

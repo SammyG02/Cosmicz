@@ -1,31 +1,11 @@
-import { useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { Link, useNavigate } from 'react-router'
 import { useBag } from '../bag.jsx'
 import OrderLines from '../components/OrderLines.jsx'
 import Title from '../components/Title.jsx'
+import { findOrder, newReference, rememberOrder, setUnanswered, unanswered } from '../orders.js'
 import { useProducts } from '../products.jsx'
 import { ethiopianPhone, money, payments } from '../shop.js'
-import { remember } from './Track.jsx'
-
-const LETTERS = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'
-const KEY = 'cosmicz-order-number'
-const newReference = () =>
-  'CZ-' + Array.from(crypto.getRandomValues(new Uint8Array(6)), (n) => LETTERS[n % LETTERS.length]).join('')
-
-// The same bag keeps the same order number, even after a refresh, so an order whose
-// answer got lost is recognised when it is sent again. A different bag gets a new one.
-function referenceFor(items) {
-  const bag = JSON.stringify(items)
-  try {
-    const saved = JSON.parse(sessionStorage.getItem(KEY))
-    if (saved?.bag === bag) return saved.reference
-    const reference = newReference()
-    sessionStorage.setItem(KEY, JSON.stringify({ bag, reference }))
-    return reference
-  } catch {
-    return newReference()
-  }
-}
 
 const problems = {
   sold_out: 'Your order was not placed, because something in your bag just sold out. Check your bag and try again.',
@@ -46,6 +26,59 @@ export default function Checkout() {
   const [chosen, setChosen] = useState('')
   const delivery = options.find((d) => d.id === chosen) ?? (options.length === 1 ? options[0] : null)
   const total = subtotal + (delivery?.fee ?? 0)
+  // If the answer to an earlier try got lost, find out what happened to it before anything
+  // else. Otherwise a refresh or a changed bag could lead to a second order.
+  const [check, setCheck] = useState(() => (unanswered() ? 'busy' : 'done'))
+  const reference = useRef(null)
+
+  function finish(number, phone) {
+    setUnanswered(null)
+    rememberOrder(number, phone)
+    navigate(`/order/${number}`, { state: { placed: true, phone }, replace: true })
+    clear()
+    reload()
+  }
+
+  // Answers true if the earlier order exists, in which case the customer is taken to it.
+  async function settleEarlier() {
+    const earlier = unanswered()
+    if (!earlier) return false
+    const order = await findOrder(earlier.reference, earlier.phone)
+    if (order && order.status !== 'cancelled') {
+      finish(earlier.reference, earlier.phone)
+      return true
+    }
+    setUnanswered(null)
+    // Not saved so far. Keep its number for the same bag, in case it still arrives.
+    if (!order) reference.current = { bag: earlier.bag, number: earlier.reference }
+    return false
+  }
+
+  async function runCheck() {
+    setCheck('busy')
+    try {
+      if (!await settleEarlier()) setCheck('done')
+    } catch {
+      setCheck('failed')
+    }
+  }
+  const started = useRef(false)
+  useEffect(() => {
+    if (check !== 'busy' || started.current) return
+    started.current = true
+    runCheck()
+  })
+
+  if (check !== 'done') {
+    return (
+      <section className="section empty">
+        <Title hidden>Checkout</Title>
+        <h1>{check === 'busy' ? 'Checking your last order' : 'We can’t check your last order'}</h1>
+        <p role="status">{check === 'busy' ? 'One moment.' : 'We need to know whether it arrived, so that you don’t order twice. Check your connection and try again.'}</p>
+        {check === 'failed' && <button className="button" type="button" onClick={runCheck}>Try again</button>}
+      </section>
+    )
+  }
 
   if (!lines.length) {
     return <section className="section empty"><Title hidden>Checkout</Title><h1>{all.length ? 'Sold out' : 'Your bag is empty'}</h1>{error && <p role="alert">{error}</p>}<Link className="button" to="/shop">Shop all products</Link></section>
@@ -56,6 +89,13 @@ export default function Checkout() {
     if (sending) return
     const form = event.currentTarget
     const fields = Object.fromEntries(new FormData(form))
+    for (const [name, label] of [['name', 'your full name'], ['city', 'your city'], ['address', 'your area and nearest landmark']]) {
+      if (!fields[name].trim()) {
+        setError(`Enter ${label}.`)
+        form.elements[name].focus()
+        return
+      }
+    }
     const phone = ethiopianPhone(fields.phone)
     if (!phone) {
       setError('Enter an Ethiopian mobile number, such as 0911 234 567.')
@@ -63,31 +103,33 @@ export default function Checkout() {
       return
     }
     const items = lines.map((l) => ({ id: l.product.id, variant: l.option?.id ?? '', quantity: l.quantity }))
-    const reference = referenceFor(items)
+    const bag = JSON.stringify(items)
     setError('')
     setSending(true)
     try {
+      const earlier = unanswered()
+      if (earlier && earlier.bag !== bag && await settleEarlier()) return
+      if (reference.current?.bag !== bag) reference.current = { bag, number: earlier?.bag === bag ? earlier.reference : newReference() }
+      const { number } = reference.current
+      setUnanswered({ reference: number, phone, bag })
       const response = await fetch('/api/order', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ ...fields, phone, reference, total, delivery: delivery?.id ?? '', items }),
+        body: JSON.stringify({ ...fields, phone, reference: number, total, delivery: delivery?.id ?? '', items }),
       })
       const result = await response.json().catch(() => null)
-      if (response.ok && result?.reference === reference) {
-        try { sessionStorage.removeItem(KEY) } catch { /* private browsing */ }
-        remember(reference, phone)
-        navigate(`/order/${reference}`, { state: { placed: true, phone }, replace: true })
-        clear()
-        reload()
-        return
+      if (response.ok && result?.reference === number) return finish(number, phone)
+      if (problems[result?.error]) {
+        // A clear answer: this try was not saved.
+        setUnanswered(null)
+        if (result.error === 'order_cancelled') reference.current = null
+        if (result.error === 'sold_out' || result.error === 'price_changed') await reload()
+        setError(problems[result.error])
+      } else if (result?.error === 'reference_used') {
+        setError(`We already have order ${number} from your first try, with the details you entered then. We will call you about it, and you can change them on the phone.`)
+      } else {
+        setError('We could not confirm your order. Please try again in a moment. You won’t be sent the same order twice.')
       }
-      if (result?.error === 'order_cancelled') {
-        try { sessionStorage.removeItem(KEY) } catch { /* private browsing */ }
-      }
-      if (result?.error === 'sold_out' || result?.error === 'price_changed') await reload()
-      setError(result?.error === 'reference_used'
-        ? `We already have order ${reference} from your first try, with the details you entered then. We will call you about it, and you can change them on the phone.`
-        : problems[result?.error] ?? 'We could not confirm your order. Please try again in a moment. You won’t be sent the same order twice.')
     } catch {
       setError('We could not confirm your order. Check your connection and try again. You won’t be sent the same order twice.')
     }

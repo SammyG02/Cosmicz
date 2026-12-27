@@ -3,7 +3,8 @@ import { useProducts } from '../products.jsx'
 import { infoPages, unit } from '../shop.js'
 
 const retry = 'Not saved. Check your connection and try again.'
-const handle = (text) => text.trim().replace(/^.*profile\.php\?id=(\d+).*$/i, '$1').replace(/^https?:\/\//i, '').replace(/^(www\.)?[a-z.]+\.(com|me)\//i, '').replace(/^@/, '').replace(/[/?].*$/, '')
+// Turns a pasted link into the name it points to.
+const handle = (text) => text.trim().replace(/^.*facebook\.com\/people\/[^/]+\/(\d+).*$/i, '$1').replace(/^.*profile\.php\?id=(\d+).*$/i, '$1').replace(/^https?:\/\//i, '').replace(/^(www\.)?[a-z.]+\.(com|me)\//i, '').replace(/^@/, '').replace(/[/?].*$/, '')
 
 function Details({ supabase, settings, changed }) {
   const [message, setMessage] = useState('')
@@ -11,6 +12,9 @@ function Details({ supabase, settings, changed }) {
     event.preventDefault()
     const values = Object.fromEntries([...new FormData(event.currentTarget)].map(([k, v]) => [k, v.trim()]))
     for (const name of ['telegram', 'instagram', 'tiktok', 'facebook']) values[name] = handle(values[name])
+    if (['telegram', 'instagram', 'tiktok', 'facebook'].some((name) => /\s/.test(values[name]))) {
+      return setMessage('Not saved. Social names can’t contain spaces. Paste the link to your page instead.')
+    }
     setMessage('')
     const { data, error } = await supabase.from('settings').update(values).eq('id', true).select('id')
     setMessage(error || !data.length ? retry : 'Saved.')
@@ -23,10 +27,10 @@ function Details({ supabase, settings, changed }) {
       <p className="muted">Customers see only what you fill in here.</p>
       {field('phone', 'Phone', { type: 'tel' })}
       {field('email', 'Email', { type: 'email' })}
-      {field('telegram', 'Telegram username')}
-      {field('instagram', 'Instagram username')}
-      {field('tiktok', 'TikTok username')}
-      {field('facebook', 'Facebook page name')}
+      {field('telegram', 'Telegram link or username')}
+      {field('instagram', 'Instagram link or username')}
+      {field('tiktok', 'TikTok link or username')}
+      {field('facebook', 'Facebook page link or username')}
       <label>Address<textarea name="address" rows="2" defaultValue={settings.address} maxLength="300" /></label>
       {Object.entries(infoPages).map(([page, name]) => (
         <label key={page}>{name}<textarea name={page} rows="4" defaultValue={settings[page]} maxLength="5000" /></label>
@@ -48,8 +52,10 @@ function DeliveryOptions({ supabase, options, changed }) {
     setMessage(error ? (error.code === '23505' ? `${name.trim()} is already in the list.` : retry) : `${name.trim()} was added.`)
     if (!error) { form.reset(); changed() }
   }
-  async function change(option, fee) {
-    if (fee === '' || !(Number(fee) >= 0) || Math.round(Number(fee) * unit) === option.fee) return
+  async function change(option, input) {
+    const fee = input.value
+    if (fee === '' || !(Number(fee) >= 0)) { input.value = option.fee / unit; return }
+    if (Math.round(Number(fee) * unit) === option.fee) return
     const { error } = await supabase.from('delivery_options').update({ fee: Math.round(Number(fee) * unit) }).eq('id', option.id)
     setMessage(error ? retry : `The price for ${option.name} was saved.`)
     if (!error) changed()
@@ -66,7 +72,7 @@ function DeliveryOptions({ supabase, options, changed }) {
       <ul className="plain-list">
         {options.map((o) => (
           <li className="row" key={o.id}><span>{o.name}</span>
-            <span className="inline"><input type="number" min="0" step="0.01" aria-label={`Price for ${o.name} in birr`} defaultValue={o.fee / unit} onBlur={(e) => change(o, e.target.value)} />
+            <span className="inline"><input type="number" min="0" step="0.01" aria-label={`Price for ${o.name} in birr`} defaultValue={o.fee / unit} onBlur={(e) => change(o, e.target)} />
               <button className="plain" type="button" aria-label={`Remove ${o.name}`} onClick={() => remove(o)}>Remove</button></span></li>
         ))}
       </ul>
@@ -164,15 +170,17 @@ export default function Settings({ supabase }) {
     if (answers.some((a) => a.error)) return setFailed(true)
     const [settings, delivery, categories] = answers.map((a) => a.data)
     setData({ settings: settings[0], delivery, categories })
+    setFailed(false)
   }, [supabase])
   useEffect(() => { load() }, [load])
 
   const changed = () => { load(); reload() }
-  if (failed) return <section className="section"><p className="error" role="alert">Could not load the settings. Check your connection and reload the page.</p></section>
+  if (failed && !data) return <section className="section"><p className="error" role="alert">Could not load the settings. Check your connection and reload the page.</p></section>
   if (!data) return <section className="section"><p className="muted">Loading</p></section>
   return (
     <section className="section narrow settings">
       <h1>Settings</h1>
+      {failed && <p className="error" role="alert">Could not refresh this page. What you typed is still here. Check your connection.</p>}
       <DeliveryOptions supabase={supabase} options={data.delivery} changed={changed} />
       <Categories supabase={supabase} categories={data.categories} changed={changed} />
       <Details supabase={supabase} settings={data.settings} changed={changed} />

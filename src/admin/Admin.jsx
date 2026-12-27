@@ -97,7 +97,7 @@ export default function Admin() {
     <>
       <Title hidden>Admin</Title>
       <header className="header"><div className="bar"><Link className="logo" to="/admin">{shop.name}</Link><div className="actions"><Link to="/">View shop</Link></div></div></header>
-      <main id="main">
+      <main id="main" tabIndex={-1}>
         {connected ? <Gate /> : <Message title="Supabase is not connected"><p>Follow “Connecting Supabase” in README.md first.</p></Message>}
       </main>
     </>

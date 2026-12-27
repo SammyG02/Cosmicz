@@ -44,6 +44,13 @@ function Form({ supabase, product, categories }) {
   // A photo is either an address that is already saved, or a new one waiting to be uploaded.
   const [photos, setPhotos] = useState(product ? [product.image, ...product.photos] : [])
   const [options, setOptions] = useState(() => (product?.variants ?? []).map((v) => ({ key: v.id, id: v.id, name: v.name, price: v.price / unit, stock: v.stock, stock_was: v.stock })))
+  // Used only without options, but kept while there are some, so nothing typed is lost.
+  const [single, setSingle] = useState({
+    size: product?.size ?? '', price: product ? product.price / unit : '',
+    compare: product?.compare_price ? product.compare_price / unit : '', stock: product?.stock ?? '',
+  })
+  const field = (name) => ({ value: single[name], onChange: (e) => setSingle((now) => ({ ...now, [name]: e.target.value })) })
+  const [preparing, setPreparing] = useState(false)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
   // Kept for every try, so a save whose answer got lost is not added twice.
@@ -51,15 +58,19 @@ function Form({ supabase, product, categories }) {
 
   async function choose(event) {
     const input = event.target
-    const files = [...input.files].slice(0, MOST_PHOTOS - photos.length)
+    const files = [...input.files]
+    const room = MOST_PHOTOS - photos.length
     setError('')
-    try {
-      const added = await Promise.all(files.map(shrink))
-      setPhotos((now) => [...now, ...added])
-    } catch {
-      setError('That photo could not be opened. Try a JPG or PNG.')
-    }
+    setPreparing(true)
+    const results = await Promise.allSettled(files.slice(0, room).map(shrink))
     input.value = ''
+    setPhotos((now) => [...now, ...results.filter((r) => r.status === 'fulfilled').map((r) => r.value)])
+    setPreparing(false)
+    const unreadable = results.filter((r) => r.status === 'rejected').length
+    setError([
+      unreadable && `${unreadable === 1 ? 'One photo' : `${unreadable} photos`} could not be opened. Try a JPG or PNG.`,
+      files.length > room && `A product can have ${MOST_PHOTOS} photos, so the last ${files.length - room} were left out.`,
+    ].filter(Boolean).join(' '))
   }
 
   const change = (key, values) => setOptions((now) => now.map((o) => (o.key === key ? { ...o, ...values } : o)))
@@ -71,8 +82,8 @@ function Form({ supabase, product, categories }) {
     if (!name) return setError('Enter a name.')
     if (!photos.length) return setError('Add a photo.')
     if (options.some((o) => !o.name.trim())) return setError('Give every option a name.')
-    const price = options.length ? null : santim(form.price)
-    const compare = !options.length && form.compare ? santim(form.compare) : null
+    const price = options.length ? null : santim(single.price)
+    const compare = !options.length && single.compare ? santim(single.compare) : null
     if (compare !== null && compare <= price) return setError('The old price must be higher than the price.')
     setBusy(true)
     setError('')
@@ -84,8 +95,8 @@ function Form({ supabase, product, categories }) {
         p: {
           id: (id.current ??= newId(name)),
           name, price, compare_price: compare,
-          category: form.category, size: options.length ? '' : form.size.trim(),
-          stock: options.length ? null : Number(form.stock), stock_was: product?.stock ?? null,
+          category: form.category, size: options.length ? '' : single.size.trim(),
+          stock: options.length ? null : Number(single.stock), stock_was: product?.stock ?? null,
           image: saved[0], photos: saved.slice(1),
           about: form.about.trim(), use: form.use.trim(),
           featured: form.featured === 'on', visible: form.visible === 'on',
@@ -120,16 +131,17 @@ function Form({ supabase, product, categories }) {
               </li>
             ))}
           </ul>
-          {photos.length < MOST_PHOTOS && <input type="file" multiple accept="image/jpeg,image/png,image/webp" aria-label="Add photos" onChange={choose} />}
+          {photos.length < MOST_PHOTOS && <input type="file" multiple accept="image/jpeg,image/png,image/webp" aria-label="Add photos" disabled={preparing} onChange={choose} />}
+          <p role="status">{preparing && 'Preparing photos'}</p>
         </div>
         <label>Name<input name="name" defaultValue={product?.name} maxLength="80" required /></label>
         <label>Category<select name="category" defaultValue={product?.category}>{categories.map((c) => <option key={c}>{c}</option>)}</select></label>
         {options.length === 0 && (
           <>
-            <label>Size, such as 50 ml (optional)<input name="size" defaultValue={product?.size} maxLength="40" /></label>
-            <label>Price in birr<input name="price" type="number" inputMode="decimal" min="0.01" max="1000000" step="0.01" defaultValue={product && product.price / unit} required /></label>
-            <label>Old price in birr, if it is on sale (optional)<input name="compare" type="number" inputMode="decimal" min="0.01" max="1000000" step="0.01" defaultValue={product?.compare_price ? product.compare_price / unit : ''} /></label>
-            <label>Number in stock<input name="stock" type="number" inputMode="numeric" min="0" max="100000" step="1" defaultValue={product?.stock} required /></label>
+            <label>Size, such as 50 ml (optional)<input name="size" {...field('size')} maxLength="40" /></label>
+            <label>Price in birr<input name="price" type="number" inputMode="decimal" min="0.01" max="1000000" step="0.01" {...field('price')} required /></label>
+            <label>Old price in birr, if it is on sale (optional)<input name="compare" type="number" inputMode="decimal" min="0.01" max="1000000" step="0.01" {...field('compare')} /></label>
+            <label>Number in stock<input name="stock" type="number" inputMode="numeric" min="0" max="100000" step="1" {...field('stock')} required /></label>
           </>
         )}
         <fieldset>
@@ -152,7 +164,7 @@ function Form({ supabase, product, categories }) {
           <label className="option"><input type="checkbox" name="featured" defaultChecked={product?.featured ?? false} /><span>Feature on the home page</span></label>
         </div>
         <p role="alert" className="error">{error}</p>
-        <button className="button" type="submit" disabled={busy}>{busy ? 'Saving' : 'Save'}</button>
+        <button className="button" type="submit" disabled={busy || preparing}>{busy ? 'Saving' : 'Save'}</button>
         <Link className="text-link" to="/admin/products">Cancel</Link>
       </form>
     </section>

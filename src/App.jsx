@@ -1,5 +1,5 @@
-import { lazy, Suspense, useEffect } from 'react'
-import { Link, NavLink, Route, Routes, useLocation, useSearchParams } from 'react-router'
+import { lazy, Suspense, useEffect, useRef } from 'react'
+import { Link, NavLink, Route, Routes, useLocation, useNavigationType, useSearchParams } from 'react-router'
 import { useBag } from './bag.jsx'
 import Loaded from './components/Loaded.jsx'
 import Notice from './components/Notice.jsx'
@@ -20,7 +20,7 @@ const Admin = lazy(() => import('./admin/Admin.jsx'))
 
 function Header() {
   const { count } = useBag()
-  const { categories, loading } = useProducts()
+  const { categories, loading, failed } = useProducts()
   const { pathname } = useLocation()
   const [params] = useSearchParams()
   const current = pathname === '/shop' ? params.get('category') : null
@@ -30,7 +30,7 @@ function Header() {
         <Link className="logo" to="/">{shop.name}</Link>
         <div className="actions">
           <Link to="/shop" state={{ search: true }}>Search</Link>
-          <NavLink to="/bag">Bag ({count})</NavLink>
+          <NavLink to="/bag">Bag{!loading && !failed && ` (${count})`}</NavLink>
         </div>
       </div>
       <nav aria-label="Categories" className={loading ? 'loading' : undefined}>
@@ -59,10 +59,20 @@ function Footer() {
 }
 
 export default function App() {
-  const { pathname } = useLocation()
+  const location = useLocation()
+  const { pathname } = location
+  const how = useNavigationType()
+  const before = useRef(location)
+  // A new page starts at the top, with the keyboard and screen readers there too. Going back
+  // keeps the old place, and typing in a filter does not move anything.
   useEffect(() => {
+    const last = before.current
+    before.current = location
+    if (last === location || how === 'POP') return
+    if (how === 'REPLACE' && last.pathname === location.pathname && last.search !== location.search) return
     window.scrollTo(0, 0)
-  }, [pathname])
+    if (!location.state?.search) document.getElementById('main')?.focus({ preventScroll: true })
+  }, [location, how])
   if (/^\/admin(\/|$)/.test(pathname)) return <Suspense fallback={null}><Admin /></Suspense>
   return (
     <>
@@ -75,8 +85,8 @@ export default function App() {
           <Route path="product/:id" element={<Loaded><Product /></Loaded>} />
           <Route path="bag" element={<Loaded><Bag /></Loaded>} />
           <Route path="checkout" element={<Loaded><Checkout /></Loaded>} />
-          <Route path="track" element={<Track />} />
-          <Route path="order/:reference" element={<Track />} />
+          <Route path="track" element={<Track key={location.key} />} />
+          <Route path="order/:reference" element={<Track key={location.key} />} />
           <Route path="contact" element={<Loaded><Contact /></Loaded>} />
           {Object.keys(infoPages).map((page) => <Route key={page} path={page} element={<Loaded><Info page={page} /></Loaded>} />)}
           <Route path="*" element={<NotFound />} />

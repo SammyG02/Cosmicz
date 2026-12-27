@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useRef } from 'react'
 import { useLocation, useSearchParams } from 'react-router'
 import ProductCard from '../components/ProductCard.jsx'
 import Title from '../components/Title.jsx'
@@ -26,9 +26,8 @@ export default function Shop() {
   const min = amount(params.get('min'))
   const max = amount(params.get('max'))
 
-  const filters = params.toString()
-  const [shownFor, setShownFor] = useState({ filters, count: PAGE })
-  const count = shownFor.filters === filters ? shownFor.count : PAGE
+  // Kept in the address too, so going back from a product returns to the same place.
+  const count = Math.max(PAGE, Math.min(Number.parseInt(params.get('show')) || 0, 2000))
 
   const search = useRef(null)
   useEffect(() => { if (location.state?.search) search.current.focus() }, [location.state, location.key])
@@ -38,6 +37,7 @@ export default function Shop() {
       const next = new URLSearchParams(now)
       if (value) next.set(key, value)
       else next.delete(key)
+      if (key !== 'show') next.delete('show')
       return next
     }, { replace: true })
 
@@ -80,7 +80,7 @@ export default function Shop() {
       {found.length > 0
         ? <div className="grid">{found.slice(0, count).map((p, i) => <ProductCard key={p.id} product={p} eager={i < 4} />)}</div>
         : <div className="empty"><p>{products.length ? 'No products match.' : 'New products are on their way.'}</p>{products.length > 0 && <button className="button" type="button" onClick={() => setParams({}, { replace: true })}>Clear filters</button>}</div>}
-      {found.length > count && <button className="button more" type="button" onClick={() => setShownFor({ filters, count: count + PAGE })}>Show more</button>}
+      {found.length > count && <button className="button more" type="button" onClick={() => set('show', String(count + PAGE))}>Show more</button>}
     </section>
   )
 }

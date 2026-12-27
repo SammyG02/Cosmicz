@@ -11,7 +11,7 @@ export default function Notice() {
   }, [notice, dismiss])
   return (
     <div className="toast" role="status">
-      {notice && <div><span>{notice.text}</span><Link to="/bag" onClick={dismiss}>View bag</Link></div>}
+      {notice && <div key={notice.id}><span>{notice.text}</span><Link to="/bag" onClick={dismiss}>View bag</Link></div>}
     </div>
   )
 }
