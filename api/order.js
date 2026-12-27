@@ -1,14 +1,15 @@
-import { createClient } from '@supabase/supabase-js'
-import { ethiopianPhone, MAX, money, payments } from '../src/shop.js'
+import { createHmac } from 'node:crypto'
+import { ethiopianPhone, MAX, money, payments, REFERENCE } from '../src/shop.js'
+import { database, reply } from './_server.js'
 
-const reply = (status, body) => Response.json(body, { status })
+const UUID = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/
 const clean = (value, max) => (typeof value === 'string' ? value.replace(/\s+/g, ' ').trim().slice(0, max) : '')
 
 export async function POST(request) {
   let order
   try {
     const text = await request.text()
-    if (text.length > 10_000) return reply(413, { error: 'invalid' })
+    if (text.length > 40_000) return reply(413, { error: 'invalid' })
     order = JSON.parse(text)
   } catch {
     return reply(400, { error: 'invalid' })
@@ -23,27 +24,29 @@ export async function POST(request) {
   const payment = payments.find((p) => p.id === order.payment && p.active)
   const items = Array.isArray(order.items) ? order.items : []
   const goodItems = items.length > 0 && items.length <= 200
-    && new Set(items.map((i) => i?.id)).size === items.length
-    && items.every((i) => typeof i?.id === 'string' && Number.isInteger(i.quantity) && i.quantity > 0 && i.quantity <= MAX)
+    && new Set(items.map((i) => `${i?.id}|${i?.variant ?? ''}`)).size === items.length
+    && items.every((i) => typeof i?.id === 'string' && (!i.variant || UUID.test(i.variant)) && Number.isInteger(i.quantity) && i.quantity > 0 && i.quantity <= MAX)
+
+  const delivery = order.delivery ? String(order.delivery) : ''
 
   // `website` is hidden from people, so only bots fill it in.
-  if (order.website || !name || !phone || !city || !address || !payment || !goodItems || !Number.isInteger(order.total) || !/^CZ-[A-Z0-9]{6}$/.test(order.reference)) {
+  if (order.website || !name || !phone || !city || !address || !payment || !goodItems || !Number.isInteger(order.total) || !REFERENCE.test(order.reference) || (delivery && !UUID.test(delivery))) {
     return reply(400, { error: 'invalid' })
   }
 
-  const { VITE_SUPABASE_URL: url, SUPABASE_SECRET_KEY: secret } = process.env
-  if (!url || !secret) return reply(503, { error: 'not-configured' })
+  const supabase = database()
+  if (!supabase) return reply(503, { error: 'not-configured' })
 
   // The database checks stock and works out the price itself. `total` is only what the
   // customer saw, so an order is refused if the price changed in the meantime.
   const { reference } = order
   let saved
   try {
-    const supabase = createClient(url.trim().replace(/\/(rest\/v1\/?)?$/, ''), secret.trim(), { auth: { persistSession: false, autoRefreshToken: false } })
     const { data, error } = await supabase.rpc('place_order', {
-      p: { reference, name, phone, city, address, note, payment: payment.id, total: order.total, items: items.map(({ id, quantity }) => ({ id, quantity })) },
+      p: { reference, name, phone, city, address, note, payment: payment.id, total: order.total, delivery, source: visitor(request), items: items.map(({ id, variant, quantity }) => ({ id, variant: variant || '', quantity })) },
     }).abortSignal(AbortSignal.timeout(8000))
     if (['sold_out', 'price_changed', 'reference_used'].includes(error?.message)) return reply(409, { error: error.message })
+    if (error?.message === 'too_many') return reply(429, { error: 'too_many' })
     if (error) throw error
     saved = data
   } catch (error) {
@@ -56,6 +59,12 @@ export async function POST(request) {
   return reply(200, { reference, total: saved.total })
 }
 
+// Tells repeat visitors apart without storing their internet address.
+function visitor(request) {
+  const address = request.headers.get('x-real-ip')
+  return address ? createHmac('sha256', process.env.SUPABASE_SECRET_KEY).update(address).digest('hex').slice(0, 32) : ''
+}
+
 async function notify(order) {
   const { TELEGRAM_BOT_TOKEN: token, TELEGRAM_CHAT_ID: ids = '' } = process.env
   const chats = ids.split(',').map((id) => id.trim()).filter(Boolean)
@@ -63,10 +72,11 @@ async function notify(order) {
   const message = [
     `New order ${order.reference}`, '',
     ...order.items.map((i) => `${i.quantity} × ${i.name}${i.size && ` (${i.size})`}: ${money(i.price * i.quantity)}`),
-    `Subtotal: ${money(order.total)}, delivery not included`,
+    order.delivery_name ? `Delivery, ${order.delivery_name}: ${money(order.delivery_fee)}` : null,
+    `Total: ${money(order.total)}${order.delivery_name ? '' : ', delivery not included'}`,
     `Payment: ${order.payment.name}`, '',
     order.name, order.phone, `${order.city}, ${order.address}`, order.note && `Note: ${order.note}`,
-  ].join('\n').trim()
+  ].filter((line) => line !== null).join('\n').trim()
   // Each person is sent their own copy, so one failure does not stop the others.
   await Promise.all(chats.map((chat) => send(token, chat, message, order.reference)))
 }

@@ -1,102 +1,104 @@
 import { useEffect, useState } from 'react'
 import { Link, useNavigate, useParams } from 'react-router'
-import { useProducts } from '../products.jsx'
-import { categories, unit } from '../shop.js'
+import { photoSizes, useProducts } from '../products.jsx'
+import { unit } from '../shop.js'
 
-// Phone photos are several megabytes. This makes them small enough to load quickly.
+const MOST_PHOTOS = 6
+
+// Phone photos are several megabytes. Each is saved in two sizes that load quickly.
 async function shrink(file) {
   const picture = await createImageBitmap(file)
-  const scale = Math.min(1, 1200 / Math.max(picture.width, picture.height))
-  const canvas = document.createElement('canvas')
-  canvas.width = Math.round(picture.width * scale)
-  canvas.height = Math.round(picture.height * scale)
-  const paint = canvas.getContext('2d')
-  paint.fillStyle = '#fff'
-  paint.fillRect(0, 0, canvas.width, canvas.height)
-  paint.drawImage(picture, 0, 0, canvas.width, canvas.height)
-  return new Promise((done, fail) => canvas.toBlob((blob) => (blob ? done(blob) : fail(new Error('No picture'))), 'image/jpeg', 0.85))
+  const draw = (longest) => {
+    const scale = Math.min(1, longest / Math.max(picture.width, picture.height))
+    const canvas = document.createElement('canvas')
+    canvas.width = Math.round(picture.width * scale)
+    canvas.height = Math.round(picture.height * scale)
+    const paint = canvas.getContext('2d')
+    paint.fillStyle = '#fff'
+    paint.fillRect(0, 0, canvas.width, canvas.height)
+    paint.drawImage(picture, 0, 0, canvas.width, canvas.height)
+    return new Promise((done, fail) => canvas.toBlob((blob) => (blob ? done(blob) : fail(new Error('No picture'))), 'image/jpeg', 0.82))
+  }
+  const [large, small] = await Promise.all([draw(1500), draw(750)])
+  return { large, small, preview: URL.createObjectURL(small) }
+}
+
+// The widths in the names are those of a 4:5 photo.
+async function upload(supabase, { large, small }) {
+  const bucket = supabase.storage.from('products')
+  const name = crypto.randomUUID()
+  const options = { contentType: 'image/jpeg', cacheControl: '31536000' }
+  const results = await Promise.all([bucket.upload(`${name}-1200.jpg`, large, options), bucket.upload(`${name}-600.jpg`, small, options)])
+  for (const { error } of results) if (error) throw error
+  return bucket.getPublicUrl(`${name}-1200.jpg`).data.publicUrl
 }
 
 const newId = (name) =>
   `${name.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 50) || 'product'}-${crypto.randomUUID().slice(0, 5)}`
 
-function Form({ supabase, product }) {
+const santim = (birr) => Math.round(Number(birr) * unit)
+
+function Form({ supabase, product, categories }) {
   const navigate = useNavigate()
   const { reload } = useProducts()
-  const [photo, setPhoto] = useState(null)
-  const [preview, setPreview] = useState(product?.image)
+  // A photo is either an address that is already saved, or a new one waiting to be uploaded.
+  const [photos, setPhotos] = useState(product ? [product.image, ...product.photos] : [])
+  const [options, setOptions] = useState(() => (product?.variants ?? []).map((v) => ({ key: v.id, id: v.id, name: v.name, price: v.price / unit, stock: v.stock, stock_was: v.stock })))
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
 
-  useEffect(() => {
-    if (!photo) return
-    const address = URL.createObjectURL(photo)
-    setPreview(address)
-    return () => URL.revokeObjectURL(address)
-  }, [photo])
-
   async function choose(event) {
-    const file = event.target.files[0]
-    if (!file) return
+    const input = event.target
+    const files = [...input.files].slice(0, MOST_PHOTOS - photos.length)
     setError('')
     try {
-      setPhoto(await shrink(file))
+      const added = await Promise.all(files.map(shrink))
+      setPhotos((now) => [...now, ...added])
     } catch {
-      event.target.value = ''
       setError('That photo could not be opened. Try a JPG or PNG.')
     }
+    input.value = ''
   }
+
+  const change = (key, values) => setOptions((now) => now.map((o) => (o.key === key ? { ...o, ...values } : o)))
 
   async function save(event) {
     event.preventDefault()
     const form = Object.fromEntries(new FormData(event.currentTarget))
-    const values = {
-      name: form.name.trim(),
-      category: form.category,
-      size: form.size.trim(),
-      price: Math.round(Number(form.price) * unit),
-      stock: Number(form.stock),
-      about: form.about.trim(),
-      use: form.use.trim(),
-      visible: form.visible === 'on',
-    }
-    if (!values.name) return setError('Enter a name.')
-    if (!photo && !product) return setError('Add a photo.')
+    const name = form.name.trim()
+    if (!name) return setError('Enter a name.')
+    if (!photos.length) return setError('Add a photo.')
+    if (options.some((o) => !o.name.trim())) return setError('Give every option a name.')
+    const price = options.length ? null : santim(form.price)
+    const compare = !options.length && form.compare ? santim(form.compare) : null
+    if (compare !== null && compare <= price) return setError('The old price must be higher than the price.')
     setBusy(true)
     setError('')
     try {
-      if (photo) {
-        const path = `${crypto.randomUUID()}.jpg`
-        const bucket = supabase.storage.from('products')
-        const { error } = await bucket.upload(path, photo, { contentType: 'image/jpeg', cacheControl: '31536000' })
-        if (error) throw error
-        values.image = bucket.getPublicUrl(path).data.publicUrl
-      }
-      if (product) {
-        let update = supabase.from('products')
-        if (values.stock === product.stock) {
-          // Not touched here, so leave it alone: an order may have lowered it since.
-          delete values.stock
-          update = update.update(values).eq('id', product.id)
-        } else {
-          update = update.update(values).eq('id', product.id).eq('stock', product.stock)
-        }
-        const { data, error } = await update.select('id')
-        if (error) throw error
-        if (!data.length) {
-          setBusy(false)
-          return setError('Not saved: the stock changed while you were editing, probably because of a new order. Reload this page and enter the stock again.')
-        }
-      } else {
-        const { error } = await supabase.from('products').insert({ id: newId(values.name), ...values })
-        if (error) throw error
-      }
+      const saved = await Promise.all(photos.map((p) => (typeof p === 'string' ? p : upload(supabase, p))))
+      // If saving fails after this, trying again will not upload the photos twice.
+      setPhotos(saved)
+      const { error } = await supabase.rpc('save_product', {
+        p: {
+          id: product?.id ?? newId(name),
+          name, price, compare_price: compare,
+          category: form.category, size: options.length ? '' : form.size.trim(),
+          stock: options.length ? null : Number(form.stock), stock_was: product?.stock ?? null,
+          image: saved[0], photos: saved.slice(1),
+          about: form.about.trim(), use: form.use.trim(),
+          featured: form.featured === 'on', visible: form.visible === 'on',
+          variants: options.map((o) => ({ id: o.id, name: o.name.trim(), price: santim(o.price), stock: Number(o.stock), stock_was: o.stock_was })),
+        },
+      })
+      if (error) throw error
       reload()
-      navigate('/admin/products', { state: { saved: values.name } })
+      navigate('/admin/products', { state: { saved: name } })
     } catch (error) {
       console.error(error)
       setBusy(false)
-      setError('Not saved. Check your connection and try again.')
+      setError(error.message === 'stock_changed' ? 'Not saved: the stock changed while you were editing, probably because of a new order. Reload this page and enter the stock again.'
+        : error.message === 'duplicate_option' ? 'Not saved: two options have the same name.'
+          : 'Not saved. Check your connection and try again.')
     }
   }
 
@@ -104,21 +106,52 @@ function Form({ supabase, product }) {
     <section className="section narrow">
       <h1>{product ? product.name : 'Add product'}</h1>
       <form onSubmit={save}>
-        <label>Photo
-          {preview && <span className="photo preview"><img src={preview} alt="" /></span>}
-          <input type="file" accept="image/jpeg,image/png,image/webp" onChange={choose} />
-        </label>
+        <div>
+          <p className="label" id="photos">Photos</p>
+          <p className="muted">The first one is the main photo. Upright photos on a plain background look best.</p>
+          <ul className="uploads" aria-labelledby="photos">
+            {photos.map((p, i) => (
+              <li key={p.preview ?? p}>
+                <span className="photo"><img src={p.preview ?? p} {...(p.preview ? {} : photoSizes(p, '120px'))} alt={`Photo ${i + 1}`} /></span>
+                {i > 0 && <button className="plain" type="button" aria-label={`Make photo ${i + 1} the main photo`} onClick={() => setPhotos([p, ...photos.filter((x) => x !== p)])}>Make main</button>}
+                <button className="plain" type="button" aria-label={`Remove photo ${i + 1}`} onClick={() => setPhotos(photos.filter((x) => x !== p))}>Remove</button>
+              </li>
+            ))}
+          </ul>
+          {photos.length < MOST_PHOTOS && <input type="file" multiple accept="image/jpeg,image/png,image/webp" aria-label="Add photos" onChange={choose} />}
+        </div>
         <label>Name<input name="name" defaultValue={product?.name} maxLength="80" required /></label>
         <label>Category<select name="category" defaultValue={product?.category}>{categories.map((c) => <option key={c}>{c}</option>)}</select></label>
-        <label>Size, such as 50 ml (optional)<input name="size" defaultValue={product?.size} maxLength="40" /></label>
-        <label>Price in birr<input name="price" type="number" inputMode="decimal" min="0.01" max="1000000" step="0.01" defaultValue={product && product.price / unit} required /></label>
-        <label>Number in stock<input name="stock" type="number" inputMode="numeric" min="0" max="100000" step="1" defaultValue={product?.stock} required /></label>
-        <label>Description<textarea name="about" rows="3" defaultValue={product?.about} maxLength="1000" /></label>
+        {options.length === 0 && (
+          <>
+            <label>Size, such as 50 ml (optional)<input name="size" defaultValue={product?.size} maxLength="40" /></label>
+            <label>Price in birr<input name="price" type="number" inputMode="decimal" min="0.01" max="1000000" step="0.01" defaultValue={product && product.price / unit} required /></label>
+            <label>Old price in birr, if it is on sale (optional)<input name="compare" type="number" inputMode="decimal" min="0.01" max="1000000" step="0.01" defaultValue={product?.compare_price ? product.compare_price / unit : ''} /></label>
+            <label>Number in stock<input name="stock" type="number" inputMode="numeric" min="0" max="100000" step="1" defaultValue={product?.stock} required /></label>
+          </>
+        )}
+        <fieldset>
+          <legend>Options (optional)</legend>
+          <p className="muted">For shades or sizes. Each has its own price and stock.</p>
+          {options.map((o, i) => (
+            <div className="option-row" key={o.key}>
+              <label>Name<input value={o.name} maxLength="40" onChange={(e) => change(o.key, { name: e.target.value })} required /></label>
+              <label>Birr<input type="number" inputMode="decimal" min="0.01" max="1000000" step="0.01" value={o.price} onChange={(e) => change(o.key, { price: e.target.value })} required /></label>
+              <label>Stock<input type="number" inputMode="numeric" min="0" max="100000" step="1" value={o.stock} onChange={(e) => change(o.key, { stock: e.target.value })} required /></label>
+              <button className="plain" type="button" aria-label={`Remove option ${o.name || i + 1}`} onClick={() => setOptions(options.filter((x) => x !== o))}>Remove</button>
+            </div>
+          ))}
+          {options.length < 30 && <button className="add" type="button" onClick={() => setOptions([...options, { key: crypto.randomUUID(), name: '', price: options.at(-1)?.price ?? '', stock: '' }])}>Add option</button>}
+        </fieldset>
+        <label>Description<textarea name="about" rows="4" defaultValue={product?.about} maxLength="2000" /></label>
         <label>How to use (optional)<textarea name="use" rows="2" defaultValue={product?.use} maxLength="1000" /></label>
-        <label className="option"><input type="checkbox" name="visible" defaultChecked={product?.visible ?? true} /><span>Show in the shop</span></label>
+        <div>
+          <label className="option"><input type="checkbox" name="visible" defaultChecked={product?.visible ?? true} /><span>Show in the shop</span></label>
+          <label className="option"><input type="checkbox" name="featured" defaultChecked={product?.featured ?? false} /><span>Feature on the home page</span></label>
+        </div>
+        <p role="alert" className="error">{error}</p>
         <button className="button" type="submit" disabled={busy}>{busy ? 'Saving' : 'Save'}</button>
         <Link className="text-link" to="/admin/products">Cancel</Link>
-        <p role="alert" className="error">{error}</p>
       </form>
     </section>
   )
@@ -126,22 +159,26 @@ function Form({ supabase, product }) {
 
 export default function ProductForm({ supabase }) {
   const { id } = useParams()
-  const [product, setProduct] = useState(null)
+  const [data, setData] = useState(null)
   const [problem, setProblem] = useState('')
 
   useEffect(() => {
-    if (id === 'new') return
     let current = true
-    supabase.from('products').select('*').eq('id', id).then(({ data, error }) => {
+    const isNew = id === 'new'
+    Promise.all([
+      supabase.from('categories').select('name').order('position').order('name'),
+      isNew ? { data: [] } : supabase.from('products').select('*').eq('id', id),
+      isNew ? { data: [] } : supabase.from('product_variants').select('*').eq('product_id', id).eq('active', true).order('position'),
+    ]).then(([categories, products, variants]) => {
       if (!current) return
-      if (error) setProblem('Could not load this product. Check your connection and reload the page.')
-      else if (!data.length) setProblem('This product does not exist.')
-      else setProduct(data[0])
+      if (categories.error || products.error || variants.error) setProblem('Could not load this product. Check your connection and reload the page.')
+      else if (!isNew && !products.data.length) setProblem('This product does not exist.')
+      else if (!categories.data.length) setProblem('Add a category in Settings first.')
+      else setData({ id, categories: categories.data.map((c) => c.name), product: isNew ? undefined : { ...products.data[0], variants: variants.data } })
     })
     return () => { current = false }
   }, [supabase, id])
 
-  if (id === 'new') return <Form supabase={supabase} />
-  if (product) return <Form supabase={supabase} product={product} />
+  if (data?.id === id) return <Form key={id} supabase={supabase} {...data} />
   return <section className="section"><p role="status">{problem || 'Loading'}</p></section>
 }

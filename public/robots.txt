@@ -1,0 +1,9 @@
+User-agent: *
+Disallow: /admin
+Disallow: /api/
+Disallow: /bag
+Disallow: /checkout
+Disallow: /order
+Disallow: /track
+
+Sitemap: https://cosmicz.vercel.app/sitemap.xml

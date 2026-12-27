@@ -1,14 +1,22 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { money, payments, shop } from '../shop.js'
+import OrderLines from '../components/OrderLines.jsx'
+import { date, ethiopianPhone, payments, statuses } from '../shop.js'
 
-const statuses = { new: 'New', confirmed: 'Confirmed', delivered: 'Delivered', cancelled: 'Cancelled' }
-const views = { 'To do': ['new', 'confirmed'], Delivered: ['delivered'], Cancelled: ['cancelled'] }
+const views = { 'To do': ['new', 'confirmed', 'shipped'], Delivered: ['delivered'], Cancelled: ['cancelled'] }
 const PAGE = 50
-const when = new Intl.DateTimeFormat(shop.locale, { dateStyle: 'medium', timeStyle: 'short', timeZone: 'Africa/Addis_Ababa' })
+
+// Finds an order by its number, or every order of a customer by phone number or name.
+function matching(query, text) {
+  const phone = ethiopianPhone(text)
+  if (phone) return query.eq('phone', phone)
+  if (/^cz-/i.test(text)) return query.ilike('reference', `${text.replace(/[%_\\]/g, '')}%`)
+  return query.ilike('name', `%${text.replace(/[%_\\]/g, '')}%`)
+}
 
 export default function Orders({ supabase }) {
   const [view, setView] = useState('To do')
   const [size, setSize] = useState(PAGE)
+  const [search, setSearch] = useState('')
   const [orders, setOrders] = useState(null)
   const [more, setMore] = useState(false)
   const [message, setMessage] = useState('')
@@ -17,13 +25,14 @@ export default function Orders({ supabase }) {
 
   const load = useCallback(async () => {
     const request = ++latest.current
-    const { data, error } = await supabase.from('orders').select('*')
-      .in('status', views[view]).order('created_at', { ascending: false }).limit(size + 1)
+    const all = supabase.from('orders').select('*')
+    const { data, error } = await (search ? matching(all, search) : all.in('status', views[view]))
+      .order('created_at', { ascending: false }).limit(size + 1)
     if (request !== latest.current) return
     if (error) return setMessage('Could not load the orders. Check your connection and refresh.')
     setOrders(data.slice(0, size))
     setMore(data.length > size)
-  }, [supabase, view, size])
+  }, [supabase, view, size, search])
 
   // Refresh when the owner comes back to this tab, so new orders are not missed.
   useEffect(() => {
@@ -53,12 +62,17 @@ export default function Orders({ supabase }) {
       <div className="filters">
         <div className="tabs" role="group" aria-label="Show">
           {Object.keys(views).map((v) => (
-            <button key={v} type="button" aria-pressed={view === v} onClick={() => { if (v !== view) { setView(v); setSize(PAGE); setOrders(null); setMessage('') } }}>{v}</button>
+            <button key={v} type="button" aria-pressed={!search && view === v} onClick={() => { if (v !== view || search) { setSearch(''); setView(v); setSize(PAGE); setOrders(null); setMessage('') } }}>{v}</button>
           ))}
         </div>
+        <form className="search" role="search" key={search} onSubmit={(e) => { e.preventDefault(); const text = e.currentTarget.elements.find.value.trim(); if (text !== search) { setSearch(text); setSize(PAGE); setOrders(null); setMessage('') } }}>
+          <input name="find" type="search" defaultValue={search} aria-label="Find by order number, phone or name" placeholder="Number, phone or name" />
+          <button className="plain" type="submit">Find</button>
+        </form>
         <button className="plain" type="button" onClick={() => { setMessage(''); load() }}>Refresh</button>
       </div>
       <p className="notice" role="status">{message}</p>
+      {search && orders && <p className="muted">All orders matching “{search}”</p>}
       {!orders && !message && <p className="muted">Loading</p>}
       {orders?.length === 0 && <p className="muted">No orders here.</p>}
       <ul className="orders">
@@ -66,7 +80,7 @@ export default function Orders({ supabase }) {
           <li key={o.id}>
             <div>
               <h2>{o.reference}</h2>
-              <p className="muted">{when.format(new Date(o.created_at))}</p>
+              <p className="muted">{date.format(new Date(o.created_at))}</p>
               <label>Status
                 <select value={o.status} disabled={busy !== null} onChange={(e) => setStatus(o, e.target.value)}>
                   {Object.entries(statuses).map(([id, name]) => <option key={id} value={id}>{name}</option>)}
@@ -80,9 +94,8 @@ export default function Orders({ supabase }) {
               {o.note && <p>Note: {o.note}</p>}
             </div>
             <div>
-              {o.items.map((i) => <div className="row" key={i.id}><span>{i.quantity} × {i.name}{i.size && `, ${i.size}`}</span><span>{money(i.price * i.quantity)}</span></div>)}
-              <div className="row"><strong>Subtotal</strong><strong>{money(o.total)}</strong></div>
-              <p className="muted">{payments.find((p) => p.id === o.payment)?.name ?? o.payment}</p>
+              <OrderLines items={o.items} delivery={o.delivery_name ? { name: o.delivery_name, fee: o.delivery_fee } : null} total={o.total} note={false} />
+              <p className="muted">{payments.find((p) => p.id === o.payment)?.name ?? o.payment}{o.status === 'delivered' ? ', paid' : ', not paid yet'}</p>
             </div>
           </li>
         ))}

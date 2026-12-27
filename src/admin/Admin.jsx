@@ -5,8 +5,10 @@ import { connected, key, url } from '../backend.js'
 import Title from '../components/Title.jsx'
 import { shop } from '../shop.js'
 import Orders from './Orders.jsx'
+import Overview from './Overview.jsx'
 import ProductForm from './ProductForm.jsx'
 import Products from './Products.jsx'
+import Settings from './Settings.jsx'
 
 const supabase = connected ? createClient(url, key) : null
 
@@ -72,15 +74,19 @@ function Gate() {
   return (
     <>
       <nav className="admin-nav" aria-label="Admin">
+        <NavLink to="/admin" end>Overview</NavLink>
         <NavLink to="/admin/orders">Orders</NavLink>
         <NavLink to="/admin/products">Products</NavLink>
+        <NavLink to="/admin/settings">Settings</NavLink>
         {signOut}
       </nav>
       <Routes>
+        <Route path="admin" element={<Overview supabase={supabase} />} />
         <Route path="admin/orders" element={<Orders supabase={supabase} />} />
         <Route path="admin/products" element={<Products supabase={supabase} />} />
         <Route path="admin/products/:id" element={<ProductForm supabase={supabase} />} />
-        <Route path="*" element={<Navigate to="/admin/orders" replace />} />
+        <Route path="admin/settings" element={<Settings supabase={supabase} />} />
+        <Route path="*" element={<Navigate to="/admin" replace />} />
       </Routes>
     </>
   )
@@ -89,9 +95,8 @@ function Gate() {
 export default function Admin() {
   return (
     <>
-      <Title>Admin</Title>
-      <meta name="robots" content="noindex" />
-      <header className="header"><Link className="logo" to="/admin">{shop.name}</Link><Link to="/">View shop</Link></header>
+      <Title hidden>Admin</Title>
+      <header className="header"><div className="bar"><Link className="logo" to="/admin">{shop.name}</Link><div className="actions"><Link to="/">View shop</Link></div></div></header>
       <main id="main">
         {connected ? <Gate /> : <Message title="Supabase is not connected"><p>Follow “Connecting Supabase” in README.md first.</p></Message>}
       </main>

@@ -3,13 +3,23 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <meta name="description" content="Cosmetics and everyday health care, delivered." />
     <meta name="theme-color" content="#ffffff" />
     <link rel="icon" href="/favicon.svg" />
+    <!-- api/page.js replaces this part on product pages. -->
+    <!--meta-->
     <title>Cosmicz</title>
+    <meta name="description" content="Cosmetics and everyday health care, delivered. Pay in cash when your order arrives." />
+    <meta property="og:type" content="website" />
+    <meta property="og:site_name" content="Cosmicz" />
+    <meta property="og:title" content="Cosmicz" />
+    <meta property="og:description" content="Cosmetics and everyday health care, delivered. Pay in cash when your order arrives." />
+    <meta property="og:image" content="https://cosmicz.vercel.app/images/share.jpg" />
+    <meta name="twitter:card" content="summary_large_image" />
+    <!--/meta-->
   </head>
   <body>
     <div id="root"></div>
+    <noscript>Please turn on JavaScript to use this shop.</noscript>
     <script type="module" src="/src/main.jsx"></script>
   </body>
 </html>

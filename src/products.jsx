@@ -1,25 +1,25 @@
 import { createContext, useCallback, useContext, useEffect, useState } from 'react'
 import { connected, key, url } from './backend.js'
-import { MAX, samples } from './shop.js'
+import { MAX } from './shop.js'
 
 const ProductsContext = createContext(null)
+const nothing = { products: [], categories: [], delivery: [], settings: {} }
 
-async function fetchProducts() {
-  const response = await fetch(`${url}/rest/v1/products?select=*&visible=is.true&order=created_at.desc`, { headers: { apikey: key } })
-  if (!response.ok) throw new Error(`Products answered ${response.status}`)
+async function fetchShop() {
+  if (!connected) throw new Error('Supabase is not connected. See README.md.')
+  const response = await fetch(`${url}/rest/v1/rpc/storefront`, { headers: { apikey: key } })
+  if (!response.ok) throw new Error(`Shop answered ${response.status}`)
   return response.json()
 }
 
-// Until Supabase is connected the shop shows the samples, and checkout takes no orders.
 export function ProductsProvider({ children }) {
-  const [products, setProducts] = useState(() => (connected ? null : samples))
+  const [data, setData] = useState(null)
   const [failed, setFailed] = useState(false)
 
   const reload = useCallback(async () => {
-    if (!connected) return
     setFailed(false)
     try {
-      setProducts(await fetchProducts())
+      setData(await fetchShop())
     } catch (error) {
       console.error(error)
       setFailed(true)
@@ -27,17 +27,25 @@ export function ProductsProvider({ children }) {
   }, [])
   useEffect(() => { reload() }, [reload])
 
+  const { products, ...rest } = data ?? nothing
   const value = {
-    products: products ?? [],
-    loading: !products && !failed,
-    failed: !products && failed,
+    ...rest,
+    products,
+    loading: !data && !failed,
+    failed: !data && failed,
     reload,
-    findProduct: (id) => products?.find((p) => p.id === id),
+    findProduct: (id) => products.find((p) => p.id === id),
   }
   return <ProductsContext value={value}>{children}</ProductsContext>
 }
 
 export const useProducts = () => useContext(ProductsContext)
 
-// Most of this product that one order can contain.
-export const limit = (product) => Math.min(MAX, product.stock)
+// Most of this product or option that one order can contain.
+export const limit = ({ stock }) => Math.min(MAX, stock)
+
+export const onSale = (p) => !p.variants.length && p.compare_price > p.price
+
+// Photos uploaded at /admin are saved in two sizes. Phones only download the small one.
+export const photoSizes = (address, sizes) =>
+  /-1200\.jpg$/.test(address) ? { srcSet: `${address.replace(/-1200\.jpg$/, '-600.jpg')} 600w, ${address} 1200w`, sizes } : {}

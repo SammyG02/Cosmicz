@@ -5,12 +5,15 @@ import '@fontsource-variable/instrument-sans'
 import './styles.css'
 import App from './App.jsx'
 import { BagProvider } from './bag.jsx'
+import Crash from './components/Crash.jsx'
 import { ProductsProvider } from './products.jsx'
 
 createRoot(document.getElementById('root')).render(
   <StrictMode>
-    <BrowserRouter useTransitions={false}>
-      <ProductsProvider><BagProvider><App /></BagProvider></ProductsProvider>
-    </BrowserRouter>
+    <Crash>
+      <BrowserRouter useTransitions={false}>
+        <ProductsProvider><BagProvider><App /></BagProvider></ProductsProvider>
+      </BrowserRouter>
+    </Crash>
   </StrictMode>,
 )
